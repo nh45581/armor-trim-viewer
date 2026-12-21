@@ -1,0 +1,16 @@
+{
+  "name": "armor-trim-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive 3D preview of every Minecraft armor trim pattern and accent colour.",
+  "scripts": {
+    "serve": "python3 -m http.server 4173 --bind 127.0.0.1",
+    "assets": "node tools/fetch-assets.mjs",
+    "test": "node tools/interact.mjs && node tools/sweep.mjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0"
+  }
+}

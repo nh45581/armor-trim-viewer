@@ -1,0 +1,20 @@
+import { chromium } from "playwright";
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=metal"] });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+await page.waitForFunction(() => !document.getElementById("loader"), { timeout: 20000 });
+await page.waitForTimeout(600);
+await page.screenshot({ path: "tools/shots/m-01-top.png" });
+await page.evaluate(() => window.scrollTo(0, 620));
+await page.waitForTimeout(300);
+await page.screenshot({ path: "tools/shots/m-02-panels.png" });
+// open a dropdown on mobile
+await page.locator('.row[data-kind="trim"][data-piece="helmet"] .cb').first().locator(".cb-input").scrollIntoViewIfNeeded();
+await page.locator('.row[data-kind="trim"][data-piece="helmet"] .cb').first().locator(".cb-input").click();
+await page.waitForTimeout(300);
+await page.screenshot({ path: "tools/shots/m-03-dropdown.png" });
+console.log(errors.length ? errors.join("\n") : "no errors");
+await browser.close();
