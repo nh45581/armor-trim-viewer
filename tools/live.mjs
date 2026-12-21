@@ -1,0 +1,21 @@
+import { chromium } from "playwright";
+const url = "https://nh45581.github.io/armor-trim-viewer/";
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=metal"] });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5 });
+const problems = [];
+page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") problems.push(`${m.type()}: ${m.text()}`); });
+page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+page.on("response", (r) => { if (r.status() >= 400) problems.push(`http ${r.status()} ${r.url()}`); });
+await page.goto(url, { waitUntil: "networkidle" });
+await page.waitForFunction(() => !document.getElementById("loader"), { timeout: 30000 });
+await page.waitForTimeout(800);
+await page.screenshot({ path: "tools/shots/live.png" });
+// quick interaction against production
+const input = page.locator('[data-master="pattern"] .cb-input');
+await input.click(); await input.fill(""); await input.type("sil", { delay: 25 }); await input.press("Enter");
+await page.waitForTimeout(500);
+const values = await page.locator('[data-kind="trim"] .cb').evaluateAll((rows) => rows.filter((_, i) => i % 2 === 0).map((row) => row.querySelector(".cb-input").value));
+console.log("pattern after master change:", JSON.stringify(values));
+await page.screenshot({ path: "tools/shots/live-silence.png" });
+console.log(problems.length ? "PROBLEMS:\n" + problems.join("\n") : "no console errors / failed requests");
+await browser.close();
