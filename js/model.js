@@ -15,13 +15,18 @@ const HEAD = { size: [8, 8, 8], center: [0, 28, 0], uv: [0, 0] };
 const BODY = { size: [8, 12, 4], center: [0, 18, 0], uv: [16, 16] };
 const ARM_R = { size: [4, 12, 4], center: [-6, 18, 0], uv: [40, 16], mirror: true, limb: true };
 const ARM_L = { size: [4, 12, 4], center: [6, 18, 0], uv: [40, 16], limb: true };
-const LEG_R = { size: [4, 12, 4], center: [-2, 6, 0], uv: [0, 16], mirror: true, limb: true };
-const LEG_L = { size: [4, 12, 4], center: [2, 6, 0], uv: [0, 16], limb: true };
+const LEG_R = { size: [4, 12, 4], center: [-2, 6, 0], uv: [0, 16], mirror: true, limb: true, clampInner: true };
+const LEG_L = { size: [4, 12, 4], center: [2, 6, 0], uv: [0, 16], limb: true, clampInner: true };
 
 // Limbs overlap the torso once inflated, which puts their faces on the exact
 // same plane as the body's. Pulling them in by 0.03px keeps the body face in
 // front and avoids z-fighting flicker.
 const LIMB_INSET = 0.03;
+
+// Inflated leg boxes overlap each other across the centre line by a full
+// pixel, leaving their front faces coplanar and z-fighting. Clamp each leg at
+// the centre line instead so the two meet without overlapping.
+const INNER_GAP = 0;
 
 const PIECES = {
   helmet: { grow: 1, boxes: [HEAD] },
@@ -43,10 +48,30 @@ function faceRegions(w, h, d, u, v) {
   ];
 }
 
-function addBox(group, material, { size, center, uv, grow = 0, mirror = false }) {
+function addBox(group, material, { size, center, uv, grow = 0, mirror = false, clampInner = false }) {
   const [w, h, d] = size;
   const [u, v] = uv;
-  const geometry = new THREE.BoxGeometry(w + grow * 2, h + grow * 2, d + grow * 2);
+
+  let width = w + grow * 2;
+  let cx = center[0];
+  // Fraction of the original left→right span that survives the centre clamp.
+  // Only faces that span the width (top, bottom, front, back) are affected.
+  let keepStart = 0;
+  let keepEnd = 1;
+  if (clampInner) {
+    const half = width / 2;
+    const sign = Math.sign(center[0]);
+    const outer = center[0] + sign * half;
+    const inner = sign * INNER_GAP;
+    const left = Math.min(outer, inner);
+    const right = Math.max(outer, inner);
+    keepStart = (left - (center[0] - half)) / width;
+    keepEnd = (right - (center[0] - half)) / width;
+    width = right - left;
+    cx = (left + right) / 2;
+  }
+
+  const geometry = new THREE.BoxGeometry(width, h + grow * 2, d + grow * 2);
 
   const regions = faceRegions(w, h, d, u, v);
   const attr = geometry.attributes.uv;
@@ -56,18 +81,22 @@ function addBox(group, material, { size, center, uv, grow = 0, mirror = false })
     const u1 = (px + pw) / TEX_W;
     const vTop = 1 - py / TEX_H;
     const vBottom = 1 - (py + ph) / TEX_H;
+    const spansWidth = face >= 2;
+    const a = spansWidth ? keepStart : 0;
+    const b = spansWidth ? keepEnd : 1;
 
     for (let corner = 0; corner < 4; corner++) {
       const index = face * 4 + corner;
       const du = attr.getX(index);
       const dv = attr.getY(index);
-      const mappedU = mirror ? u1 - du * (u1 - u0) : u0 + du * (u1 - u0);
+      const t = a + du * (b - a);
+      const mappedU = mirror ? u1 - t * (u1 - u0) : u0 + t * (u1 - u0);
       attr.setXY(index, mappedU, vBottom + dv * (vTop - vBottom));
     }
   }
   attr.needsUpdate = true;
 
-  geometry.translate(center[0], center[1], center[2]);
+  geometry.translate(cx, center[1], center[2]);
 
   const mesh = new THREE.Mesh(geometry, material);
   group.add(mesh);

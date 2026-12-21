@@ -219,6 +219,7 @@ export function createViewer(container, { onPick } = {}) {
     dispose,
     camera,
     controls,
+    scene,
     isBodyVisible: () => mannequin.visible,
   };
 }
