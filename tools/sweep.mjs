@@ -5,7 +5,7 @@ const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
-await page.waitForFunction(() => !document.getElementById("loader"), { timeout: 20000 });
+await page.waitForFunction(() => !document.getElementById("loader"), null, { timeout: 20000 });
 
 const result = await page.evaluate(async () => {
   const { armorTexture, paletteFor } = await import("./js/textures.js");

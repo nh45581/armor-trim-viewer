@@ -24,12 +24,20 @@ const trimPath = (pattern, layer) =>
   `assets/trims/${pattern}${layer === 2 ? "_leggings" : ""}.png`;
 const palettePath = (name) => `assets/palettes/${name}.png`;
 
-function loadImage(src) {
+function loadImage(src, attempt = 0) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Could not load ${src}`));
-    img.src = src;
+    img.onerror = () => {
+      // A transient network hiccup (connection reset, flaky mobile data)
+      // shouldn't take down the whole viewer — retry a couple of times.
+      if (attempt < 2) {
+        setTimeout(() => loadImage(src, attempt + 1).then(resolve, reject), 150 * (attempt + 1));
+        return;
+      }
+      reject(new Error(`Could not load ${src}`));
+    };
+    img.src = attempt ? `${src}?retry=${attempt}` : src;
   });
 }
 

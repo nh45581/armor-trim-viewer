@@ -6,6 +6,8 @@ import {
   initialPieces,
 } from "./data.js";
 import { Combobox } from "./combobox.js";
+import { initEnchanting } from "./enchant-ui.js";
+import { initPotions } from "./potion-ui.js";
 import { armorTexture, loadAssets, patternSwatch } from "./textures.js";
 import { createViewer } from "./viewer.js";
 
@@ -251,6 +253,93 @@ function setBodyVisible(visible) {
 toggleBody.addEventListener("click", () => setBodyVisible(!state.body));
 resetView.addEventListener("click", () => viewer?.resetView());
 
+// ── Tabs & the Enchanting / Potions tools ──────────────────────────────
+
+const TABS = ["viewer", "enchanting", "potions"];
+const tabButtons = new Map();
+const tabPanels = new Map();
+const masters = document.querySelector(".masters");
+const tools = { enchanting: null, potions: null };
+const debug = new URLSearchParams(location.search).has("debug");
+
+function tabFromHash() {
+  const hash = location.hash.replace(/^#/, "").toLowerCase();
+  return TABS.includes(hash) ? hash : "viewer";
+}
+
+function switchTab(name, { updateUrl = true, focusTab = false } = {}) {
+  const tab = TABS.includes(name) ? name : "viewer";
+  document.body.dataset.tab = tab;
+  for (const [id, button] of tabButtons) {
+    const active = id === tab;
+    button.setAttribute("aria-selected", String(active));
+    button.classList.toggle("is-active", active);
+    button.tabIndex = active ? 0 : -1;
+    if (active && focusTab) button.focus();
+  }
+  for (const [id, panel] of tabPanels) {
+    if (panel) panel.hidden = id !== tab;
+  }
+  if (masters) masters.hidden = tab !== "viewer";
+  if (tab === "potions") tools.potions?.onShow();
+  if (updateUrl) {
+    const base = location.pathname + location.search;
+    history.replaceState(null, "", tab === "viewer" ? base : `${base}#${tab}`);
+  }
+  return tab;
+}
+
+function setupTabs() {
+  for (const button of document.querySelectorAll(".tab[data-tab]")) {
+    tabButtons.set(button.dataset.tab, button);
+    tabPanels.set(button.dataset.tab, document.getElementById(button.getAttribute("aria-controls")));
+    button.addEventListener("click", () => switchTab(button.dataset.tab));
+    button.addEventListener("keydown", (event) => {
+      const index = TABS.indexOf(button.dataset.tab);
+      let next = null;
+      if (event.key === "ArrowRight") next = TABS[(index + 1) % TABS.length];
+      else if (event.key === "ArrowLeft") next = TABS[(index - 1 + TABS.length) % TABS.length];
+      else if (event.key === "Home") next = TABS[0];
+      else if (event.key === "End") next = TABS[TABS.length - 1];
+      if (!next) return;
+      event.preventDefault();
+      switchTab(next, { focusTab: true });
+    });
+  }
+
+  window.addEventListener("hashchange", () => {
+    const next = tabFromHash();
+    if (document.body.dataset.tab !== next) switchTab(next, { updateUrl: false });
+  });
+
+  switchTab(tabFromHash(), { updateUrl: false });
+}
+
+function exposeDebug() {
+  if (!debug) return;
+  window.__atv = {
+    state,
+    select,
+    switchTab,
+    get viewer() {
+      return viewer;
+    },
+    get enchant() {
+      return tools.enchanting;
+    },
+    get potions() {
+      return tools.potions;
+    },
+  };
+}
+
+function initTools() {
+  setupTabs();
+  tools.enchanting = initEnchanting(document.getElementById("view-enchanting"));
+  tools.potions = initPotions(document.getElementById("view-potions"));
+  exposeDebug();
+}
+
 async function init() {
   try {
     await loadAssets((done, total) => {
@@ -274,12 +363,9 @@ async function init() {
 
   buildUI();
 
-  if (new URLSearchParams(location.search).has("debug")) {
-    window.__atv = { state, viewer, select };
-  }
-
   loader.classList.add("is-hidden");
   setTimeout(() => loader.remove(), 400);
 }
 
+initTools();
 init();

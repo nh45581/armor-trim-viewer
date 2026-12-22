@@ -1,12 +1,20 @@
-# Armor Trim Viewer
+# Armor Trim Viewer & Minecraft Tools
 
-An interactive 3D preview of **every Minecraft armor trim** on **every armor set**, with every trim accent colour.
+An interactive 3D preview of **every Minecraft armor trim** on **every armor set**, with every trim accent colour — plus two companion tools for **Bedrock Edition**: an enchanting-cost planner and a searchable potion-brewing flowchart.
 
 **Live site:** https://nh45581.github.io/armor-trim-viewer/
 
 No frameworks, no build step — plain HTML, CSS, ES modules and a locally vendored copy of Three.js. Runs entirely in the browser.
 
-## Features
+The site is split into three top-level tabs (also deep-linkable as `#enchanting` and `#potions`):
+
+| Tab | What it does |
+|---|---|
+| **Viewer** | The original 3D armor-trim preview. |
+| **Enchanting** | Pick an item and enchantments (or a preset) to get the cheapest Bedrock anvil order. |
+| **Potions** | Every Bedrock-brewable potion as a searchable flowchart, from Water Bottle to tipped arrows. |
+
+## Viewer
 
 - **Whole-set masters** at the top: armor material, trim pattern and accent colour applied to all four pieces at once.
 - **Per-piece controls** on either side:
@@ -18,7 +26,7 @@ No frameworks, no build step — plain HTML, CSS, ES modules and a locally vendo
 - **3D preview**: drag to spin, scroll to zoom, right-drag to pan, reset view, show/hide the mannequin body, and click a piece in 3D to jump to its rows.
 - Responsive: on phones the viewer sits on top and the panels stack underneath.
 
-## What's included
+### What's included
 
 | | |
 |---|---|
@@ -27,7 +35,7 @@ No frameworks, no build step — plain HTML, CSS, ES modules and a locally vendo
 | Trim patterns | None, Bolt, Coast, Dune, Eye, Flow, Host, Raiser, Rib, Sentry, Shaper, Silence, Snout, Spire, Tide, Vex, Ward, Wayfinder, Wild |
 | Accent colours | Quartz, Iron, Netherite, Redstone, Copper, Gold, Emerald, Diamond, Lapis Lazuli, Amethyst |
 
-## How the trims are rendered
+### How the trims are rendered
 
 Everything is built from the vanilla **Java Edition 1.21.1** textures in `assets/`:
 
@@ -47,10 +55,36 @@ Geometry (`js/model.js`) uses vanilla's humanoid armor boxes on the standard 64�
 
 **Not in vanilla:** leather armor cannot take trims in-game. Every combination is still selectable here, and the trim row shows a small *not trimmable in vanilla* note when you pick one.
 
+## Enchanting planner (Bedrock Edition)
+
+Choose an item, then tick enchantments or start from a preset. Every preset is a maxed loadout; ticking an enchantment that conflicts with a chosen one swaps the conflicting one out, matching how Bedrock applies a book with incompatible enchantments. The cost and the step-by-step anvil order update instantly.
+
+- **Scope:** 86 items — all armor materials (including copper), turtle shell, all six tool types in every tier (including copper and the spear), the mace, bow, crossbow, trident, shears, fishing rod, flint and steel, brush, shield, elytra, compass, recovery compass, carrot/warped fungus on a stick and carved pumpkin.
+- **Enchantments:** the current Bedrock set (42) including Lunge, Density, Breach and Wind Burst, and excluding Java-only enchantments such as Sweeping Edge and wolf armor.
+- **Cost model:** a fresh item plus one maxed enchanted book per desired enchantment. A plan is a binary anvil tree of book-to-book merges followed by book-to-item applications. Each Bedrock operation costs
+
+  `priorWork(target) + priorWork(sacrifice) + Σ (finalLevel − initialLevel) × bookMultiplier`
+
+  where prior work for operation-tree height *h* is `2^h − 1` (0, 1, 3, 7, 15, …) and every operation must stay at or below Survival's 39-level limit. The planner minimizes the **sum of all operations' costs** — the total XP levels you spend — and shows the breakdown, the maxed books needed with their individual values, and each operation's slots and arithmetic.
+- **Exact solver:** `js/enchant.js` solves the book-subtree and item-application partitions with two dynamic programs, then `replayPlan()` re-runs the resulting order against the same rules as an independent check. The UI flags any set that cannot be done within 39 levels per operation.
+- **Examples:** Diamond Boots maxed (Protection IV, Feather Falling IV, Depth Strider III, Soul Speed III, Thorns III, Unbreaking III, Mending) costs **66 levels**; Diamond Sword maxed costs **38**; a maxed Trident costs **28**; a maxed Mace costs **31**.
+
+## Potion flowchart (Bedrock Edition)
+
+An interactive, searchable flowchart of every potion brewable in Bedrock Edition, laid out from Water Bottle → base → effect → Redstone/Glowstone modifier → splash → lingering → tipped arrows. Connectors are SVG curves drawn from the live DOM boxes, so they follow the layout as rows are filtered or the window resizes.
+
+- **Coverage:** 184 craftable potions across 24 rows and 197 recipes — four base potions (drinkable, splash, lingering for each) and 20 effect families with only the strength variants that exist. Includes the 1.21+ Oozing, Weaving, Infestation and Wind Charging potions, and the **Potion of Freezing** added with the Deep Freeze drop (Bedrock 26.60) in normal and extended forms plus its splash, lingering and tipped-arrow versions.
+- **Excluded:** Decay and Luck (not brewable at a stand) and Uncraftable Potions.
+- **Search** narrows the chart live by name, effect, ingredient, delivery or modifier — multiple words can be typed in any order (`splash healing`, `dragon breath`, `cobweb`). Press **Enter** to select the first match, **Escape** to clear.
+- **Category filters** (All / Bases / Positive / Negative / Mixed) combine with search and show live counts.
+- **Details panel:** click any node to see its bottle, effect, Bedrock duration, every step of its brewing path from the Water Bottle, the full ingredient list, alternative recipes (for example, Weakness straight from Water or corrupted from Strength), what it can be brewed into next, and edition notes. The recipe chain is highlighted in the chart while other connectors dim.
+- **Durations** follow Bedrock values (for example, extended Regeneration is 2:00, extended Poison is 2:00, Poison II is 0:22, extended Freezing is 1:30 — the data lives in `js/potion-data.js`). Splash potions last as long as the drinkable potion on Bedrock, lingering potions last 1/4 as long, and tipped arrows apply 1/8 of the drinkable duration.
+- **Bedrock-only recipes** shown in the graph include Weakness from Water, Awkward, Mundane or Thick potions, any Strength potion corrupting to regular Weakness, and direct splash brewing.
+
 ## Project layout
 
 ```
-index.html            page shell + import map
+index.html            page shell, tab bar and the three tab panels
 styles.css            all styling
 favicon.svg
 js/data.js            armor, pattern and accent tables (names, colours, aliases)
@@ -58,7 +92,13 @@ js/textures.js        asset loading, canvas compositing, pattern thumbnails
 js/model.js           armor boxes, vanilla box UVs, mannequin
 js/viewer.js          Three.js scene, lights, orbit controls, picking
 js/combobox.js        accessible searchable dropdown
-js/app.js             state, masters, panels, wiring
+js/app.js             viewer state, masters, panels, tab switching, wiring
+js/dom.js             tiny DOM helper shared by the tool views
+js/enchant-data.js    Bedrock enchantments, items, presets and conflicts
+js/enchant.js         exact anvil-cost optimizer + replay verifier
+js/enchant-ui.js      Enchanting tab UI
+js/potion-data.js     brewing bases, effect families, durations and recipe graph
+js/potion-ui.js       Potions tab: chart, connectors, search, filters, detail panel
 vendor/               three.module.js, three.core.js, OrbitControls.js (r188)
 assets/               vanilla textures + manifest.json
 tools/                asset fetcher and browser checks (dev only)
@@ -73,10 +113,21 @@ npm run assets              # re-download the vanilla textures
 npm test                    # browser checks (needs the server running + `npx playwright install chromium`)
 ```
 
-`tools/fetch-assets.mjs` reads from the [InventivetalentDev/minecraft-assets](https://github.com/InventivetalentDev/minecraft-assets) mirror. `tools/shot.mjs` and `tools/drive.mjs` take screenshots, `tools/interact.mjs` exercises the UI, and `tools/sweep.mjs` composites every pattern × accent combination.
+`npm test` runs, in order:
+
+- `tools/interact.mjs` — viewer comboboxes, masters/per-piece sync, body toggle, orbit, picking and reset.
+- `tools/sweep.mjs` — composites every pattern × accent combination and checks the bakes.
+- `tools/tools.mjs` — tabs, enchanting presets/toggles/costs (including replaying every item preset through the independent verifier) and the potion chart, search, filters, durations, details, deep links and return to the viewer.
+
+`tools/fetch-assets.mjs` reads from the [InventivetalentDev/minecraft-assets](https://github.com/InventivetalentDev/minecraft-assets) mirror. `tools/shot.mjs` and `tools/drive.mjs` take screenshots, and `tools/live.mjs` smoke-tests the deployed site. Add `?debug=1` to expose `window.__atv` (`state`, `viewer`, `select`, `switchTab`, `enchant`, `potions`).
+
+## Sources
+
+- Anvil mechanics, enchanting applicability and Bedrock costs: Minecraft Wiki (Anvil mechanics, Enchanting, individual enchantment pages).
+- Brewing recipes, durations and Bedrock-exclusive recipes: Minecraft Wiki (Brewing, Potion, Tipped Arrow, and the effect pages for Oozing, Weaving, Infestation, Wind Charging and Freezing).
 
 ## Credits
 
-- Minecraft textures and trim data are © Mojang Studios. This is a non-commercial fan project, not affiliated with or endorsed by Mojang or Microsoft.
+- Minecraft textures, enchantment and brewing data are © Mojang Studios. This is a non-commercial fan project, not affiliated with or endorsed by Mojang or Microsoft.
 - Texture mirror: [InventivetalentDev/minecraft-assets](https://github.com/InventivetalentDev/minecraft-assets).
 - 3D rendering: [Three.js](https://threejs.org/) (MIT).

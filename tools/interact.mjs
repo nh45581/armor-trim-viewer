@@ -16,7 +16,7 @@ const check = (name, ok, detail = "") => {
 };
 
 await page.goto("http://127.0.0.1:4173/?debug=1", { waitUntil: "networkidle" });
-await page.waitForFunction(() => !document.getElementById("loader"), { timeout: 20000 });
+await page.waitForFunction(() => !document.getElementById("loader"), null, { timeout: 20000 });
 await page.waitForTimeout(400);
 
 const state = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__atv.state.pieces)));
