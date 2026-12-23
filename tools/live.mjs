@@ -35,9 +35,12 @@ const enchant = await page.evaluate(() => ({
   steps: document.querySelectorAll("#enchantSteps .step-card").length,
   verdict: document.getElementById("enchantVerdict").innerText.replace(/\s+/g, " ").trim(),
   mastersHidden: document.querySelector(".masters").hidden,
+  showcase: document.getElementById("enchantShowName")?.textContent.trim(),
+  showcaseArt: document.querySelectorAll("#enchantShowArt svg").length,
+  finalArt: document.querySelectorAll("#enchantSteps .step-final .final-icon svg").length,
 }));
 console.log("enchanting:", JSON.stringify(enchant));
-const enchantOk = enchant.tab === "enchanting" && enchant.hash === "#enchanting" && enchant.total === "66" && enchant.steps === 7 && enchant.mastersHidden && enchant.verdict.includes("Survival-safe");
+const enchantOk = enchant.tab === "enchanting" && enchant.hash === "#enchanting" && enchant.total === "66" && enchant.steps === 7 && enchant.mastersHidden && enchant.verdict.includes("Survival-safe") && enchant.showcase === "Netherite Boots" && enchant.showcaseArt === 1 && enchant.finalArt === 1;
 await page.screenshot({ path: "tools/shots/live-enchanting.png" });
 
 // ── Potion flowchart ────────────────────────────────────────────────────
@@ -58,6 +61,11 @@ await page.waitForTimeout(300);
 const search = await page.evaluate(() => ({
   count: document.getElementById("potionCount").textContent.trim(),
   matches: document.querySelectorAll(".potion-node.is-match").length,
+  visible: document.querySelectorAll(".potion-node:not([hidden])").length,
+  hidden: document.querySelectorAll(".potion-node[hidden]").length,
+  shownEdges: [...document.querySelectorAll("#chartEdges g.edge-group:not(.is-alt)")].filter((g) => g.style.display !== "none").length,
+  selected: document.querySelector(".detail-name")?.textContent,
+  chartHeight: Math.round(document.getElementById("potionChart").getBoundingClientRect().height),
 }));
 console.log("potion search 'invis':", JSON.stringify(search));
 await page.screenshot({ path: "tools/shots/live-potions.png" });
@@ -65,7 +73,8 @@ await page.locator("#potionSearchClear").click();
 const potionsOk =
   potions.tab === "potions" && potions.hash === "#potions" && potions.count === "184 craftable potions · 197 recipes" &&
   potions.nodes === 184 && potions.edgesDrawn === 197 && potions.selected === "Water Bottle" && potions.chartWidth > 800 &&
-  search.count === "8 of 184 potions match" && search.matches === 8;
+  search.count === "8 of 184 potions match" && search.matches === 8 && search.visible === 12 && search.hidden === 172 &&
+  search.shownEdges === 11 && search.selected === "Potion of Invisibility" && search.chartHeight === 118;
 
 // ── Back to the Viewer ──────────────────────────────────────────────────
 await page.locator("#tab-viewer").click();
