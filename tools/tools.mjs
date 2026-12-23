@@ -773,6 +773,36 @@ await page.locator("#resetView").click();
 await page.waitForTimeout(700);
 await page.screenshot({ path: "tools/shots/tools-04-viewer.png" });
 
+// Chestplate texture integrity: the diamond layer 1 used to be missing 16
+// pixels (rows 23–24, x 46–53) in the sleeve band, leaving see-through holes.
+const armorAlpha = await page.evaluate(async () => {
+  const load = async (name) => {
+    const blob = await (await fetch(`assets/armor/${name}_layer_1.png`)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    return ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+  };
+  const [diamond, iron, gold] = await Promise.all(["diamond", "iron", "gold"].map(load));
+  const alpha = (data, x, y) => data[(y * 64 + x) * 4 + 3];
+  let opaque = 0;
+  let hole = 0;
+  let mismatched = 0;
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 64; x++) {
+      const a = alpha(diamond, x, y);
+      if (a > 0) opaque++;
+      if (a !== alpha(iron, x, y) || a !== alpha(gold, x, y)) mismatched++;
+    }
+  }
+  for (let y = 23; y <= 24; y++) {
+    for (let x = 46; x <= 53; x++) if (alpha(diamond, x, y) !== 255) hole++;
+  }
+  return { opaque, hole, mismatched };
+});
+check("diamond chestplate texture has no see-through sleeve holes", armorAlpha.hole === 0 && armorAlpha.mismatched === 0 && armorAlpha.opaque === 648, JSON.stringify(armorAlpha));
+
 // ── 9. Deep link into a tool tab ─────────────────────────────────────────
 const deep = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const deepProblems = [];
