@@ -142,9 +142,19 @@
           <span class="panel-sub">Bedrock Edition</span>
         </div>
         <p class="tool-lede">
-          Plan the cheapest anvil order for a fresh item using maxed enchanted books. Uses Bedrock book
-          costs and keeps every operation within Survival&rsquo;s 39-level limit.
+          Cheapest anvil order using maxed books, within Survival&rsquo;s 39-level cap.
         </p>
+
+        <div class="tool-showcase" id="enchantShowcase" aria-live="polite">
+          <div class="tool-stage">
+            <div class="tool-art" id="enchantShowArt" aria-hidden="true"></div>
+          </div>
+          <div class="tool-info">
+            <span class="eyebrow">Selected item</span>
+            <strong class="tool-name" id="enchantShowName"></strong>
+            <span class="tool-sub" id="enchantShowSub"></span>
+          </div>
+        </div>
 
         <div class="field">
           <span class="field-label" id="enchantItemLabel">Item</span>
@@ -167,8 +177,7 @@
           </div>
           <div class="enchant-list" id="enchantList" role="group" aria-label="Enchantments"></div>
           <p class="enchant-hint">
-            Ticking an enchantment that conflicts with a chosen one swaps it out, matching how Bedrock
-            applies a book with incompatible enchantments.
+            Ticking a conflicting enchantment swaps the old one out, just like Bedrock.
           </p>
         </div>
       </aside>
@@ -185,7 +194,7 @@
           </div>
           <div class="cost-side">
             <div class="verdict" id="enchantVerdict"></div>
-            <details class="books-details" id="enchantBooksDetails">
+            <details class="books-details" id="enchantBooksDetails" open>
               <summary id="enchantBooksSummary">Enchanted books</summary>
               <div class="book-list" id="enchantBooks"></div>
             </details>

@@ -57,10 +57,11 @@ Geometry (`js/model.js`) uses vanilla's humanoid armor boxes on the standard 64�
 
 ## Enchanting planner (Bedrock Edition)
 
-Choose an item, then tick enchantments or start from a preset. Every preset is a maxed loadout; ticking an enchantment that conflicts with a chosen one swaps the conflicting one out, matching how Bedrock applies a book with incompatible enchantments. The cost and the step-by-step anvil order update instantly.
+Choose an item, then tick enchantments or start from a preset. A showcase card at the top of the setup panel draws the selected tool or gear with its own vector artwork and updates as you switch items; the same icon marks the final result card. Every preset is a maxed loadout; ticking an enchantment that conflicts with a chosen one swaps the conflicting one out, matching how Bedrock applies a book with incompatible enchantments. Each row shows its value and either a one-line description or the enchantments it excludes. The cost and the step-by-step anvil order update instantly.
 
 - **Scope:** 25 items — the four **Netherite armor** pieces (helmet, chestplate, leggings, boots), the six **Netherite tools** (sword, spear, axe, pickaxe, shovel, hoe), and 15 unique non-tiered items: mace, bow, crossbow, trident, shears, fishing rod, flint and steel, brush, shield, elytra, compass, recovery compass, carrot on a stick, warped fungus on a stick and carved pumpkin. Other material tiers, copper gear, wolf armor, turtle shell and Sweeping Edge are not included.
 - **Enchantments:** the current Bedrock set (42) including Lunge, Density, Breach and Wind Burst, and excluding Java-only enchantments such as Sweeping Edge and wolf armor.
+- **Compatibility:** conflict groups follow Bedrock. Protection, Fire Protection, Blast Protection and Projectile Protection are mutually exclusive; Sharpness / Smite / Bane of Arthropods conflict; Density / Breach / Smite / Bane of Arthropods are mutually exclusive on a mace; Depth Strider and Frost Walker, Silk Touch and Fortune, Infinity and Mending, Riptide and Loyalty/Channeling, and Multishot and Piercing cannot be combined. **Knockback and Fire Aspect are compatible** and appear together on the maxed sword and spear loadouts (Fire Aspect also applies to the mace). `npm test` asserts these rules, including that Knockback II + Fire Aspect II plans cleanly.
 - **Cost model:** a fresh item plus one maxed enchanted book per desired enchantment. A plan is a binary anvil tree of book-to-book merges followed by book-to-item applications. Each Bedrock operation costs
 
   `priorWork(target) + priorWork(sacrifice) + Σ (finalLevel − initialLevel) × bookMultiplier`
@@ -75,8 +76,8 @@ An interactive, searchable left-to-right brewing flowchart: **Water Bottle → A
 
 - **Coverage:** 184 craftable potions across 8 columns (depth 7) and 197 recipes — four base potions (drinkable, splash, lingering for each) and 20 effect families with only the strength variants that exist. Includes the 1.21+ Oozing, Weaving, Infestation and Wind Charging potions, and the **Potion of Freezing** added with the Deep Freeze drop (Bedrock 26.60) in normal and extended forms plus its splash, lingering and tipped-arrow versions.
 - **Excluded:** Decay and Luck (not brewable at a stand) and Uncraftable Potions.
-- **Search** narrows the chart live by name, effect, ingredient, delivery or modifier — multiple words can be typed in any order (`splash healing`, `dragon breath`, `cobweb`). Every match lights up with its route from the Water Bottle and its upgrade/delivery descendants (e.g. `potion of leaping` highlights Leaping, the three Leaping arrows, and the Water → Awkward ancestors), while unrelated branches dim. The view scrolls to the first match. Press **Enter** to select the shallowest match, **Escape** to clear.
-- **Category filters** (All / Bases / Positive / Negative / Mixed) combine with search and show live counts; the ancestors of highlighted potions stay visible even if they belong to another category.
+- **Search** narrows the chart live by name, effect, ingredient, delivery or modifier — multiple words can be typed in any order (`splash healing`, `dragon breath`, `cobweb`). While a search is active the chart rebuilds around **only** what is needed: the matches plus their route from the Water Bottle and their upgrade/delivery descendants (so `potion of swiftness` shows the 14 Swiftness/Water/Awkward nodes and hides the other 170), with every unrelated node, connector and ingredient badge removed and the compact layout tightened to fit. The same selection rules apply as before: the shallowest match is selected for the detail panel and the chart scrolls to it. Press **Enter** to select the shallowest match, **Escape** to clear and restore the full tree.
+- **Category filters** (All / Bases / Positive / Negative / Mixed) combine with search and show live counts. With a search active they narrow the matches while still hiding everything outside the route; on their own they highlight matches on the full tree and dim unrelated potions. Ancestors of highlighted potions stay visible even if they belong to another category.
 - **Details panel:** click any node to see its bottle, effect, Bedrock duration, every step of its brewing path from the Water Bottle, the full ingredient list, alternative recipes (for example, Weakness straight from Water or corrupted from Strength), what it can be brewed into next, and edition notes. The recipe chain is highlighted in the chart while other connectors dim.
 - **Durations** follow Bedrock values (for example, extended Regeneration is 2:00, extended Poison is 2:00, Poison II is 0:22, extended Freezing is 1:30 — the data lives in `js/potion-data.js`). Splash potions last as long as the drinkable potion on Bedrock, lingering potions last 1/4 as long, and tipped arrows apply 1/8 of the drinkable duration.
 - **Bedrock-only recipes** shown in the graph include Weakness from Water, Awkward, Mundane or Thick potions, any Strength potion corrupting to regular Weakness, and direct splash brewing.
@@ -96,7 +97,8 @@ js/app.js             viewer state, masters, panels, tab switching, wiring
 js/dom.js             tiny DOM helper shared by the tool views
 js/enchant-data.js    Bedrock enchantments, items, presets and conflicts
 js/enchant.js         exact anvil-cost optimizer + replay verifier
-js/enchant-ui.js      Enchanting tab UI
+js/enchant-art.js     vector artwork for every enchantable item
+js/enchant-ui.js      Enchanting tab UI (item showcase, presets, plan)
 js/potion-data.js     brewing bases, effect families, durations and recipe graph (plus tree edges, layout helpers and search closures)
 js/potion-ui.js       Potions tab: flowchart layout, SVG connectors + ingredient badges, search, filters, detail panel
 vendor/               three.module.js, three.core.js, OrbitControls.js (r188)
@@ -117,7 +119,7 @@ npm test                    # browser checks (needs the server running + `npx pl
 
 - `tools/interact.mjs` — viewer comboboxes, masters/per-piece sync, body toggle, orbit, picking and reset.
 - `tools/sweep.mjs` — composites every pattern × accent combination and checks the bakes.
-- `tools/tools.mjs` — tabs, enchanting presets/toggles/costs (including replaying every item preset through the independent verifier) and the potion chart, search, filters, durations, details, deep links and return to the viewer.
+- `tools/tools.mjs` — tabs, enchanting presets/toggles/costs (including replaying every item preset through the independent verifier, the Knockback + Fire Aspect compatibility audit and item artwork) and the potion chart, search-only view, filters, durations, details, deep links and return to the viewer.
 
 `tools/fetch-assets.mjs` reads from the [InventivetalentDev/minecraft-assets](https://github.com/InventivetalentDev/minecraft-assets) mirror. `tools/shot.mjs` and `tools/drive.mjs` take screenshots, and `tools/live.mjs` smoke-tests the deployed site. Add `?debug=1` to expose `window.__atv` (`state`, `viewer`, `select`, `switchTab`, `enchant`, `potions`).
 

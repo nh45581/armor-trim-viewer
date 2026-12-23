@@ -31,7 +31,7 @@ const DEFAULT_SELECTION = ROOT_ID;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 // Flowchart geometry (must match the .potion-node size in styles.css). The
-// 8-column tree is 1033px wide so it fits a 1440px desktop without sideways
+// 8-column tree is 1040px wide so it fits a 1440px desktop without sideways
 // scrolling; narrower viewports scroll the chart horizontally.
 const NODE_W = 100;
 const NODE_H = 40;
@@ -93,14 +93,25 @@ function svgEl(tag, attrs = {}) {
  * Tidy top-aligned tree layout: leaves take one vertical slot each, and every
  * parent lines up with its first child so the main route stays on one row.
  */
-export function computeTreeLayout() {
+export function computeTreeLayout(visible = null) {
   const positions = new Map();
   const order = [];
+  if (visible && !visible.has(ROOT_ID)) {
+    return {
+      positions,
+      order,
+      leaves: 0,
+      maxDepth: 0,
+      width: PAD_X * 2 + NODE_W,
+      height: PAD_Y * 2 + SLOT,
+    };
+  }
   let slot = 0;
   let maxDepth = 0;
 
   const visit = (id, depth) => {
-    const kids = TREE_CHILDREN.get(id) ?? [];
+    const allKids = TREE_CHILDREN.get(id) ?? [];
+    const kids = visible ? allKids.filter((kid) => visible.has(kid)) : allKids;
     let cy;
     if (kids.length === 0) {
       cy = PAD_Y + SLOT / 2 + slot * SLOT;
@@ -152,9 +163,12 @@ export function initPotions(root) {
     routeEdgeKeys: new Set(),
     pathKeys: new Set(),
     filtering: false,
+    searching: false,
+    visible: null, // Set of node ids when a search confines the chart, else null
   };
 
-  const layout = computeTreeLayout();
+  const baseLayout = computeTreeLayout();
+  let layout = baseLayout;
   const buttonById = new Map();
   const filterButtons = new Map();
   // key -> { group, path, label, labelRect, labelText, from, to, isTree, edge }
@@ -206,6 +220,32 @@ export function initPotions(root) {
       button.addEventListener("blur", () => setHover(null));
       els.chart.append(button);
       buttonById.set(node.id, button);
+    }
+  }
+
+  /**
+   * Apply the full tree layout, or a compact layout containing only `visible`
+   * nodes (used while searching so unrelated potions disappear completely).
+   */
+  function applyLayout(visible) {
+    layout = visible ? computeTreeLayout(visible) : baseLayout;
+    els.chart.style.width = `${layout.width}px`;
+    els.chart.style.height = `${layout.height}px`;
+    for (const svg of [els.edges, els.labels]) {
+      svg.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
+      svg.setAttribute("width", String(layout.width));
+      svg.setAttribute("height", String(layout.height));
+    }
+    for (const [id, button] of buttonById) {
+      const pos = layout.positions.get(id);
+      if (!pos) {
+        button.hidden = true;
+        continue;
+      }
+      button.hidden = false;
+      button.dataset.depth = String(pos.depth);
+      button.style.left = `${pos.x}px`;
+      button.style.top = `${pos.cy - NODE_H / 2}px`;
     }
   }
 
@@ -371,6 +411,7 @@ export function initPotions(root) {
   /** Position every connector + ingredient badge from the fixed tree layout. */
   function layoutEdges() {
     for (const view of edgeViews.values()) {
+      if (!layout.positions.has(view.from) || !layout.positions.has(view.to)) continue;
       const { d, mx, my } = curveBetween(view.from, view.to);
       view.path.setAttribute("d", d);
 
@@ -405,6 +446,7 @@ export function initPotions(root) {
 
   function applyFilters({ scroll = true } = {}) {
     const query = normalizeQuery(state.query);
+    const searching = query.length > 0;
     const categorySet = filterByCategory(state.category);
     const searched = searchNodes(state.query);
     const matches = new Set();
@@ -413,20 +455,30 @@ export function initPotions(root) {
     }
     const lit = upgradableClosure(matches);
     const route = routeClosure(lit);
-    const filtering = Boolean(query) || state.category !== "all";
+    const filtering = searching || state.category !== "all";
 
     state.matches = matches;
     state.active = matches;
     state.lit = lit;
     state.route = route;
     state.filtering = filtering;
+    state.searching = searching;
+    state.visible = searching ? route : null;
+    if (state.hover && state.visible && !state.visible.has(state.hover)) setHover(null);
+
+    // While searching, rebuild the chart around only the route + matches so
+    // nothing unrelated stays on screen; clearing the search restores the tree.
+    applyLayout(state.visible);
 
     els.chart.classList.toggle("is-filtering", filtering);
+    els.chart.classList.toggle("is-search-view", searching);
 
     for (const [id, button] of buttonById) {
       button.classList.toggle("is-match", filtering && matches.has(id));
       button.classList.toggle("is-route", filtering && route.has(id) && !matches.has(id));
-      button.classList.toggle("is-dim", filtering && !route.has(id));
+      // Category-only filters keep the dimmed whole-tree overview; searches
+      // hide non-route nodes instead of dimming them.
+      button.classList.toggle("is-dim", filtering && !searching && !route.has(id));
     }
 
     const routeEdgeKeys = new Set();
@@ -441,6 +493,9 @@ export function initPotions(root) {
     for (const [key, view] of edgeViews) {
       if (!view.isTree) continue;
       const onRoute = filtering && routeEdgeKeys.has(key);
+      const hiddenBySearch = searching && !routeEdgeKeys.has(key);
+      view.group.style.display = hiddenBySearch ? "none" : "";
+      view.label.style.display = hiddenBySearch ? "none" : "";
       view.group.classList.toggle("is-route", onRoute);
       view.label.classList.toggle("is-route", onRoute);
     }
@@ -454,6 +509,15 @@ export function initPotions(root) {
       button.setAttribute("aria-pressed", String(state.category === category));
     }
 
+    // Keep the detail panel relevant to the search: when the query changes and
+    // the previous selection is not one of the matches, jump to the shallowest
+    // match so its recipe and path are what the detail panel describes.
+    if (searching && matches.size && (!state.selected || !matches.has(state.selected))) {
+      select(firstMatchNode());
+    }
+
+    if (!empty) fitLabels();
+    layoutEdges();
     updateCount();
     updateEdgeEmphasis();
     if (scroll) scrollForFilter();
@@ -476,9 +540,11 @@ export function initPotions(root) {
   function updateAltVisibility() {
     for (const view of edgeViews.values()) {
       if (view.isTree) continue;
+      const endpointsVisible =
+        !state.visible || (state.visible.has(view.from) && state.visible.has(view.to));
       const show = Boolean(state.hover) && (view.from === state.hover || view.to === state.hover);
       const selectedAlt = state.selected === view.to;
-      const visible = show || selectedAlt;
+      const visible = endpointsVisible && (show || selectedAlt);
       view.group.style.display = visible ? "" : "none";
       view.label.style.display = visible ? "" : "none";
       view.group.classList.toggle("is-visible", visible);
@@ -873,7 +939,9 @@ export function initPotions(root) {
       TREE_CHILDREN,
       TREE_DEPTH,
       TOTAL_POTIONS,
-      LAYOUT: layout,
+      get LAYOUT() {
+        return layout;
+      },
     },
     select,
     search(query) {

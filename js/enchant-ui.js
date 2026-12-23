@@ -3,6 +3,7 @@
 
 import { ENCHANTMENTS, ITEMS, ITEM_BY_ID, CURSES, presetsForItem } from "./enchant-data.js";
 import { optimizeEnchantments, LEVEL_CAP, toRoman, enchantmentValue } from "./enchant.js";
+import { toolArt } from "./enchant-art.js";
 import { Combobox } from "./combobox.js";
 import { el, clear } from "./dom.js";
 
@@ -42,6 +43,10 @@ function enchantChips(ids) {
 export function initEnchanting(root) {
   const $ = (selector) => root.querySelector(selector);
   const els = {
+    showcase: $("#enchantShowcase"),
+    showArt: $("#enchantShowArt"),
+    showName: $("#enchantShowName"),
+    showSub: $("#enchantShowSub"),
     itemHost: $("#enchantItemHost"),
     itemNote: $("#enchantItemNote"),
     presets: $("#enchantPresets"),
@@ -87,6 +92,13 @@ export function initEnchanting(root) {
 
   // ── Rendering ─────────────────────────────────────────────────────────
 
+  function renderShowcase() {
+    els.showcase.style.setProperty("--c", item.swatch);
+    els.showArt.innerHTML = toolArt(item.kind);
+    els.showName.textContent = item.name;
+    els.showSub.textContent = `${item.hint} · ${item.enchants.length} enchantments`;
+  }
+
   function buildEnchantList() {
     clear(els.list);
     rowToggles.clear();
@@ -102,12 +114,14 @@ export function initEnchanting(root) {
       });
       input.addEventListener("change", () => onRowChange(id, input.checked));
 
-      const desc = el("span", { class: "enchant-desc", id: descId }, e.description);
+      const desc = el("span", { class: "enchant-desc", id: descId, title: e.description });
       if (conflicts.length) {
-        desc.append(
-          " ",
-          el("span", { class: "enchant-excludes" }, `Excludes ${conflicts.map((other) => ENCHANTMENTS[other].name).join(", ")}.`),
-        );
+        const excludes = `Excludes ${conflicts.map((other) => ENCHANTMENTS[other].name).join(", ")}.`;
+        desc.textContent = excludes;
+        desc.title = `${e.description} ${excludes}`;
+        desc.classList.add("is-excludes");
+      } else {
+        desc.textContent = e.description;
       }
 
       const nameLine = el(
@@ -358,8 +372,8 @@ export function initEnchanting(root) {
         { class: "step-final" },
         el(
           "div",
-          { class: "final-icon", "aria-hidden": "true" },
-          el("span", { class: "final-swatch", vars: { "--c": item.swatch } }),
+          { class: "final-icon", vars: { "--c": item.swatch }, "aria-hidden": "true" },
+          el("span", { class: "tool-art", html: toolArt(item.kind) }),
         ),
         el(
           "div",
@@ -394,6 +408,7 @@ export function initEnchanting(root) {
     state.presets = presetsForItem(item);
     els.itemNote.hidden = !item.note;
     els.itemNote.textContent = item.note || "";
+    renderShowcase();
 
     const initial = state.presets[0];
     state.selected = item.enchants.filter((id) => Object.hasOwn(initial.levels, id));
