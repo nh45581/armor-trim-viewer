@@ -630,7 +630,7 @@ input {
 }
 
 #view-potions {
-  grid-template-columns: minmax(0, 1fr) 336px;
+  grid-template-columns: minmax(0, 1fr) 320px;
 }
 
 .tool-lede {
@@ -1589,148 +1589,94 @@ input {
   color: #e6eef5;
 }
 
-.potion-chart {
-  position: relative;
-  min-width: 920px;
-  padding-bottom: 6px;
-}
-
-.chart-head,
-.potion-row {
-  display: grid;
-  grid-template-columns: 182px repeat(7, minmax(0, 1fr));
-  column-gap: 6px;
-  align-items: center;
-}
-
-.chart-head {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  padding: 6px 0 8px;
-  background: rgba(17, 24, 33, 0.96);
-  border-bottom: 1px solid var(--line-soft);
-  backdrop-filter: blur(8px);
-}
-
-.chart-head-label {
+.potion-legend {
   display: flex;
-  flex-direction: column;
-  padding-left: 4px;
-}
-
-.chart-head-title {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 9px;
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #c9d6e3;
-}
-
-.chart-head-sub {
-  font-size: 9.5px;
-  color: var(--dim);
-}
-
-.chart-col-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  line-height: 1.25;
-}
-
-.chart-col-title {
-  font-size: 10.5px;
-  font-weight: 650;
-  color: #c1cfdc;
-}
-
-.chart-col-sub {
-  font-size: 9px;
-  color: var(--dim);
-}
-
-.potion-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 4px;
-}
-
-.potion-row {
-  min-height: 32px;
-  padding: 2px 0;
+  line-height: 1.3;
+  color: var(--muted);
+  background: rgba(13, 19, 26, 0.55);
+  border: 1px solid var(--line-soft);
   border-radius: 8px;
 }
 
-.row-label {
-  display: flex;
+.legend-item {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 2px 4px;
-}
-
-.row-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--c);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--c) 55%, transparent);
-}
-
-.row-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-}
-
-.row-title {
-  font-size: 11.5px;
-  font-weight: 650;
-  color: #dfe9f2;
+  gap: 5px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.row-sub {
-  font-size: 9.5px;
+.legend-line {
+  width: 16px;
+  height: 0;
+  border-top: 2px solid #7f93a8;
+  border-radius: 2px;
+}
+
+.legend-line.kind-brew {
+  border-color: #4f9a8f;
+}
+
+.legend-line.kind-modifier {
+  border-color: #b58a4d;
+}
+
+.legend-line.kind-corrupt {
+  border-color: #9c72d8;
+  border-top-style: dashed;
+}
+
+.legend-line.kind-delivery {
+  border-color: #4f7fb5;
+}
+
+.legend-note {
+  font-style: italic;
   color: var(--dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.chart-cell {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  min-width: 0;
-  padding: 0 1px;
+.potion-chart {
+  position: relative;
+  margin: 0 auto;
+  isolation: isolate;
 }
 
-.chart-edges {
+.chart-edges,
+.chart-labels {
   position: absolute;
   inset: 0;
-  z-index: 1;
   width: 100%;
   height: 100%;
   overflow: visible;
   pointer-events: none;
 }
 
+.chart-edges {
+  z-index: 1;
+}
+
+.chart-labels {
+  z-index: 6;
+}
+
+.edge-group {
+  opacity: 0.42;
+  transition: opacity 0.16s ease;
+}
+
+.edge-group.is-alt {
+  opacity: 0.6;
+}
+
 .edge {
   fill: none;
-  stroke-width: 1.2;
-  opacity: 0.34;
-  transition:
-    opacity 0.16s ease,
-    stroke-width 0.16s ease;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  transition: stroke-width 0.16s ease;
 }
 
 .edge-brew {
@@ -1749,26 +1695,115 @@ input {
   stroke: #4f7fb5;
 }
 
-.potion-chart.has-selection .edge {
-  opacity: 0.15;
+.edge-group.is-alt .edge {
+  stroke-dasharray: 4 3.5;
 }
 
-.potion-chart.has-selection .edge.is-path,
-.edge.is-hover,
-.potion-chart.has-selection .edge.is-hover {
+.edge-label {
+  opacity: 0.82;
+  transition: opacity 0.16s ease;
+}
+
+.edge-label rect {
+  fill: #0c141c;
+  stroke: #223140;
+  stroke-width: 0.8;
+}
+
+.edge-label text {
+  font-family: inherit;
+  font-size: 7.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  fill: #a9b8c7;
+}
+
+.edge-label.kind-brew text {
+  fill: #98cfc5;
+}
+
+.edge-label.kind-modifier text {
+  fill: #d0b585;
+}
+
+.edge-label.kind-corrupt text {
+  fill: #bfa7e8;
+}
+
+.edge-label.kind-delivery text {
+  fill: #9dbbe0;
+}
+
+/* Search / category highlighting: only the route and its badges stay lit. */
+.potion-chart.is-filtering .edge-group:not(.is-route):not(.is-hover):not(.is-visible) {
+  opacity: 0.07;
+}
+
+.potion-chart.is-filtering .edge-label:not(.is-route):not(.is-hover):not(.is-visible) {
+  opacity: 0;
+}
+
+/* Selection: the primary brewing path wins over everything. */
+.potion-chart.has-selection .edge-group:not(.is-path):not(.is-route):not(.is-hover):not(.is-visible) {
+  opacity: 0.1;
+}
+
+.potion-chart.has-selection .edge-label:not(.is-path):not(.is-route):not(.is-hover):not(.is-visible) {
+  opacity: 0;
+}
+
+.potion-chart.has-selection .edge-group.is-route:not(.is-path):not(.is-hover):not(.is-visible) {
+  opacity: 0.36;
+}
+
+.potion-chart.has-selection .edge-label.is-route:not(.is-path):not(.is-hover):not(.is-visible) {
+  opacity: 0.5;
+}
+
+.potion-chart.has-selection.is-filtering .edge-group.is-route:not(.is-path) {
+  opacity: 0.9;
+}
+
+.potion-chart.has-selection.is-filtering .edge-label.is-route:not(.is-path) {
+  opacity: 1;
+}
+
+.edge-group.is-route,
+.potion-chart.has-selection .edge-group.is-path,
+.edge-group.is-hover {
   opacity: 0.95;
+}
+
+.edge-group.is-route .edge,
+.potion-chart.has-selection .edge-group.is-path .edge,
+.edge-group.is-hover .edge {
   stroke-width: 2;
 }
 
+.potion-chart.has-selection .edge-group.is-path .edge {
+  stroke-width: 2.4;
+}
+
+.edge-group.is-alt.is-visible {
+  opacity: 0.55;
+}
+
+.edge-label.is-route,
+.potion-chart.has-selection .edge-label.is-path,
+.edge-label.is-hover,
+.edge-label.is-alt.is-visible {
+  opacity: 1;
+}
+
 .potion-node {
-  position: relative;
+  position: absolute;
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 5px;
-  width: 100%;
-  min-height: 28px;
-  padding: 3px 6px;
+  gap: 4px;
+  width: 100px;
+  height: 40px;
+  padding: 3px 5px;
   font: inherit;
   color: #dbe6f0;
   text-align: left;
@@ -1789,14 +1824,15 @@ input {
 }
 
 .potion-node:focus-visible {
+  z-index: 4;
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 .node-dot {
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--c);
   box-shadow: 0 0 6px color-mix(in srgb, var(--c) 55%, transparent);
@@ -1805,21 +1841,27 @@ input {
 .node-text {
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  flex: 1;
+  gap: 1px;
   min-width: 0;
-  line-height: 1.18;
 }
 
 .node-title {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #e2ecf4;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 1.1;
+  color: #e2ecf4;
+  overflow-wrap: break-word;
 }
 
 .node-sub {
-  font-size: 9px;
+  font-size: 8.5px;
+  line-height: 1.1;
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -1827,35 +1869,55 @@ input {
   font-variant-numeric: tabular-nums;
 }
 
+.potion-node.is-tight .node-title {
+  -webkit-line-clamp: 3;
+}
+
+.potion-node.is-tight .node-sub {
+  display: none;
+}
+
 .potion-node.is-near {
   border-color: #3a5063;
 }
 
 .potion-node.is-hover {
+  z-index: 4;
   border-color: var(--c);
   background: #14212c;
 }
 
-.potion-node.is-match {
-  background: color-mix(in srgb, var(--c) 9%, #101922);
-  border-color: color-mix(in srgb, var(--c) 50%, #2a3946);
+.potion-chart.is-filtering .potion-node.is-match {
+  background: color-mix(in srgb, var(--c) 13%, #101922);
+  border-color: color-mix(in srgb, var(--c) 62%, #2a3946);
+  box-shadow: 0 0 12px -6px var(--c);
+}
+
+.potion-chart.is-filtering .potion-node.is-route {
+  background: color-mix(in srgb, var(--c) 5%, #101922);
+  border-color: #3a4e61;
+}
+
+.potion-chart.is-filtering .potion-node.is-dim {
+  opacity: 0.2;
+}
+
+.potion-chart.is-filtering .potion-node.is-dim:hover,
+.potion-chart.is-filtering .potion-node.is-dim.is-near {
+  opacity: 0.55;
 }
 
 .potion-node.is-selected {
-  z-index: 3;
-  background: color-mix(in srgb, var(--c) 15%, #101922);
+  z-index: 5;
+  background: color-mix(in srgb, var(--c) 16%, #101922);
   border-color: var(--c);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent),
     0 0 18px -6px var(--c);
 }
 
-.potion-node.is-dim {
-  opacity: 0.24;
-}
-
-.potion-node.is-dim.is-selected {
-  opacity: 0.8;
+.potion-chart.is-filtering .potion-node.is-dim.is-selected {
+  opacity: 0.85;
 }
 
 /* Potion detail panel */

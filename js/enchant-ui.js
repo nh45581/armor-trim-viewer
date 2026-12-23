@@ -6,7 +6,7 @@ import { optimizeEnchantments, LEVEL_CAP, toRoman, enchantmentValue } from "./en
 import { Combobox } from "./combobox.js";
 import { el, clear } from "./dom.js";
 
-const DEFAULT_ITEM = "diamond_boots";
+const DEFAULT_ITEM = "netherite_boots";
 
 function conflictsWith(item, id) {
   const target = ENCHANTMENTS[id];

@@ -532,6 +532,8 @@ for (const family of FAMILIES) {
       }
 
       const effectName = info.effectText;
+      const variantShort =
+        variantKey === "normal" ? family.name : variantKey === "extended" ? `${family.name} (Ext.)` : `${family.name} ${levelLabel}`;
       const sub = seconds == null ? "Instant" : durationLabel;
       const searchText = [
         fullName,
@@ -548,7 +550,6 @@ for (const family of FAMILIES) {
         delivery === "lingering" ? "dragon's breath dragon breath" : "",
         variantKey === "extended" ? "redstone extended long" : "",
         variantKey === "enhanced" ? "glowstone enhanced strong" : "",
-        ...(family.corruptFrom ?? []).map((source) => `${FAMILY_BY_ID.get(source.family).name} fermented spider eye`),
       ].join(" ");
 
       addNode({
@@ -566,6 +567,7 @@ for (const family of FAMILIES) {
         duration: seconds,
         baseDuration: info.duration,
         durationLabel,
+        variantShort,
         color: family.color,
         category: family.category,
         description: family.description,
@@ -708,3 +710,126 @@ export function filterByCategory(category) {
 
 export const TOTAL_POTIONS = NODES.length;
 export const TOTAL_EDGES = EDGES.length;
+
+// ── Flowchart spanning tree ────────────────────────────────────────────
+// primaryPath() gives every node a BFS parent edge; those 183 edges form the
+// tree drawn by the flowchart. The remaining edges are alternate recipes that
+// only appear on hover / selection.
+
+// Curated child order for the two hub nodes so common branches sit at the top.
+const CHILD_ORDER = {
+  [ROOT_ID]: [
+    "b:awkward:drinkable",
+    "b:water:splash",
+    "b:mundane:drinkable",
+    "b:thick:drinkable",
+    "p:weakness:normal:drinkable",
+  ],
+  "b:awkward:drinkable": [
+    "p:leaping:normal:drinkable",
+    "p:swiftness:normal:drinkable",
+    "p:healing:normal:drinkable",
+    "p:strength:normal:drinkable",
+    "p:regeneration:normal:drinkable",
+    "p:poison:normal:drinkable",
+    "p:night_vision:normal:drinkable",
+    "p:fire_resistance:normal:drinkable",
+    "p:water_breathing:normal:drinkable",
+    "p:slow_falling:normal:drinkable",
+    "p:turtle_master:normal:drinkable",
+    "p:oozing:normal:drinkable",
+    "p:weaving:normal:drinkable",
+    "p:infestation:normal:drinkable",
+    "p:wind_charging:normal:drinkable",
+    "p:freezing:normal:drinkable",
+    "b:awkward:splash",
+  ],
+};
+
+export const TREE_PARENT_EDGE = new Map();
+export const TREE_CHILDREN = new Map();
+export const TREE_EDGES = [];
+export const ALT_EDGES = [];
+export const TREE_DEPTH = new Map([[ROOT_ID, 0]]);
+
+for (const node of NODES) {
+  if (node.id === ROOT_ID) continue;
+  const edge = primaryPath(node.id).at(-1);
+  if (!edge) continue;
+  TREE_PARENT_EDGE.set(node.id, edge);
+  if (!TREE_CHILDREN.has(edge.from)) TREE_CHILDREN.set(edge.from, []);
+  TREE_CHILDREN.get(edge.from).push(node.id);
+  TREE_DEPTH.set(node.id, primaryPath(node.id).length);
+}
+
+function childRank(parentId, childId) {
+  const edge = TREE_PARENT_EDGE.get(childId);
+  const child = NODE_BY_ID.get(childId);
+  if (edge.kind === "modifier") return child.variantKey === "enhanced" ? 1 : 0;
+  if (edge.kind === "corrupt") return 2;
+  if (edge.kind === "delivery") return child.delivery === "splash" ? 3 : child.delivery === "lingering" ? 4 : 5;
+  return 6;
+}
+
+for (const [parentId, kids] of TREE_CHILDREN) {
+  const explicit = CHILD_ORDER[parentId];
+  if (explicit) {
+    const rank = new Map(explicit.map((id, index) => [id, index]));
+    kids.sort((a, b) => (rank.get(a) ?? 999) - (rank.get(b) ?? 999));
+  } else {
+    kids.sort((a, b) => childRank(parentId, a) - childRank(parentId, b));
+  }
+}
+
+const treeEdgeKeys = new Set();
+for (const edge of TREE_PARENT_EDGE.values()) {
+  treeEdgeKeys.add(`${edge.from}->${edge.to}`);
+  TREE_EDGES.push(edge);
+}
+for (const edge of EDGES) {
+  if (!treeEdgeKeys.has(`${edge.from}->${edge.to}`)) ALT_EDGES.push(edge);
+}
+
+/** Direct tree children for a node (empty array for leaves). */
+export function treeChildren(nodeId) {
+  return TREE_CHILDREN.get(nodeId) ?? [];
+}
+
+/** Tree parent edge for a node, or null for the root. */
+export function treeParentEdge(nodeId) {
+  return TREE_PARENT_EDGE.get(nodeId) ?? null;
+}
+
+/**
+ * Every node in `ids` plus everything reachable from them through upgrade
+ * (Redstone / Glowstone) or delivery (splash / lingering / arrow) edges.
+ * Corruption edges are not followed, so e.g. searching Leaping does not light
+ * up Slowness.
+ */
+export function upgradableClosure(ids) {
+  const out = new Set();
+  const stack = [...ids];
+  while (stack.length) {
+    const id = stack.pop();
+    if (out.has(id)) continue;
+    out.add(id);
+    for (const childId of TREE_CHILDREN.get(id) ?? []) {
+      const edge = TREE_PARENT_EDGE.get(childId);
+      if (edge && (edge.kind === "modifier" || edge.kind === "delivery")) stack.push(childId);
+    }
+  }
+  return out;
+}
+
+/** `ids` plus every ancestor on their primary (Water Bottle) brewing route. */
+export function routeClosure(ids) {
+  const out = new Set(ids);
+  for (const id of [...ids]) {
+    let edge = TREE_PARENT_EDGE.get(id);
+    while (edge) {
+      out.add(edge.from);
+      edge = TREE_PARENT_EDGE.get(edge.from);
+    }
+  }
+  return out;
+}

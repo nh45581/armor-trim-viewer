@@ -236,20 +236,6 @@ const KINDS = {
   },
 };
 
-const MATERIAL_COLORS = {
-  leather: "#a06540",
-  chainmail: "#9aa6b2",
-  copper: "#c57a55",
-  iron: "#d7d7d7",
-  golden: "#f2cd4a",
-  diamond: "#62e6e0",
-  netherite: "#57505c",
-  wood: "#b28a57",
-  stone: "#969ca3",
-  turtle: "#5c9b54",
-  special: "#8fb3c7",
-};
-
 function makeItem(id, name, kind, swatch, aliases = []) {
   const itemKind = KINDS[kind];
   return {
@@ -266,103 +252,44 @@ function makeItem(id, name, kind, swatch, aliases = []) {
   };
 }
 
-const ARMOR_SLOTS = [
-  {
-    kind: "helmet",
-    names: {
-      leather: "Leather Cap",
-      chainmail: "Chainmail Helmet",
-      copper: "Copper Helmet",
-      iron: "Iron Helmet",
-      golden: "Golden Helmet",
-      diamond: "Diamond Helmet",
-      netherite: "Netherite Helmet",
-    },
-  },
-  {
-    kind: "chestplate",
-    names: {
-      leather: "Leather Tunic",
-      chainmail: "Chainmail Chestplate",
-      copper: "Copper Chestplate",
-      iron: "Iron Chestplate",
-      golden: "Golden Chestplate",
-      diamond: "Diamond Chestplate",
-      netherite: "Netherite Chestplate",
-    },
-  },
-  {
-    kind: "leggings",
-    names: {
-      leather: "Leather Pants",
-      chainmail: "Chainmail Leggings",
-      copper: "Copper Leggings",
-      iron: "Iron Leggings",
-      golden: "Golden Leggings",
-      diamond: "Diamond Leggings",
-      netherite: "Netherite Leggings",
-    },
-  },
-  {
-    kind: "boots",
-    names: {
-      leather: "Leather Boots",
-      chainmail: "Chainmail Boots",
-      copper: "Copper Boots",
-      iron: "Iron Boots",
-      golden: "Golden Boots",
-      diamond: "Diamond Boots",
-      netherite: "Netherite Boots",
-    },
-  },
+const NETHERITE_ARMOR = [
+  { kind: "helmet", name: "Netherite Helmet" },
+  { kind: "chestplate", name: "Netherite Chestplate" },
+  { kind: "leggings", name: "Netherite Leggings" },
+  { kind: "boots", name: "Netherite Boots" },
 ];
 
-const MATERIAL_ORDER = ["leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite"];
-const TOOL_ORDER = ["wood", "stone", "copper", "iron", "golden", "diamond", "netherite"];
+const NETHERITE_TOOLS = [
+  { kind: "sword", name: "Sword", aliases: ["blade"] },
+  { kind: "spear", name: "Spear", aliases: ["lance", "jab"] },
+  { kind: "axe", name: "Axe", aliases: ["hatchet"] },
+  { kind: "pickaxe", name: "Pickaxe", aliases: ["pick"] },
+  { kind: "shovel", name: "Shovel", aliases: ["spade"] },
+  { kind: "hoe", name: "Hoe", aliases: [] },
+];
 
-const TOOL_NAMES = {
-  sword: { name: "Sword", aliases: ["blade"] },
-  spear: { name: "Spear", aliases: ["lance", "jab"] },
-  axe: { name: "Axe", aliases: ["hatchet"] },
-  pickaxe: { name: "Pickaxe", aliases: ["pick"] },
-  shovel: { name: "Shovel", aliases: ["spade"] },
-  hoe: { name: "Hoe", aliases: [] },
-};
-
-const MATERIAL_PREFIX = {
-  wood: "Wooden",
-  stone: "Stone",
-  copper: "Copper",
-  iron: "Iron",
-  golden: "Golden",
-  diamond: "Diamond",
-  netherite: "Netherite",
-};
-
+// Only the Netherite tier is offered for armor and tools (plus the unique
+// non-tiered gear below), so the picker stays short and every loadout starts
+// from the endgame version of each item.
 export const ITEMS = [];
 
-for (const slot of ARMOR_SLOTS) {
-  for (const material of MATERIAL_ORDER) {
-    const name = slot.names[material];
-    ITEMS.push(makeItem(`${material}_${slot.kind}`, name, slot.kind, MATERIAL_COLORS[material], [material, `${slot.kind} armor`]));
-  }
+for (const slot of NETHERITE_ARMOR) {
+  ITEMS.push(
+    makeItem(`netherite_${slot.kind}`, slot.name, slot.kind, "#57505c", [
+      "netherite",
+      `${slot.kind} armor`,
+    ]),
+  );
 }
 
-ITEMS.push(
-  makeItem("turtle_shell", "Turtle Shell", "helmet", MATERIAL_COLORS.turtle, ["helmet", "turtle"]),
-);
-
-for (const tool of ["sword", "spear", "axe", "pickaxe", "shovel", "hoe"]) {
-  for (const material of TOOL_ORDER) {
-    const label = `${MATERIAL_PREFIX[material]} ${TOOL_NAMES[tool].name}`;
-    ITEMS.push(
-      makeItem(`${material}_${tool}`, label, tool, MATERIAL_COLORS[material], [
-        material,
-        TOOL_NAMES[tool].name,
-        ...TOOL_NAMES[tool].aliases,
-      ]),
-    );
-  }
+for (const tool of NETHERITE_TOOLS) {
+  ITEMS.push(
+    makeItem(`netherite_${tool.kind}`, `Netherite ${tool.name}`, tool.kind, "#57505c", [
+      "netherite",
+      tool.name,
+      ...tool.aliases,
+    ]),
+  );
 }
 
 ITEMS.push(
@@ -380,7 +307,7 @@ ITEMS.push(
   makeItem("recovery_compass", "Recovery Compass", "recovery_compass", "#8ee8d3", ["death", "back"]),
   makeItem("carrot_on_a_stick", "Carrot on a Stick", "carrot_on_a_stick", "#e58c3b", ["pig"]),
   makeItem("warped_fungus_on_a_stick", "Warped Fungus on a Stick", "warped_fungus_on_a_stick", "#58c7b6", ["strider"]),
-  makeItem("carved_pumpkin", "Carved Pumpkin", "carved_pumpkin", "#e58a2d", ["pumpkin", "helmet"]),
+  makeItem("carved_pumpkin", "Carved Pumpkin", "carved_pumpkin", "#e58a2d", ["pumpkin"]),
 );
 
 export const ITEM_BY_ID = new Map(ITEMS.map((item) => [item.id, item]));

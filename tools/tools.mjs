@@ -51,9 +51,25 @@ async function gotoApp(p, url) {
 
 const num = async (selector) => Number((await page.locator(selector).getAttribute("data-value")) ?? NaN);
 const text = async (selector) => (await page.locator(selector).innerText()).replace(/\s+/g, " ").trim();
-const visibleRows = () => page.locator(".potion-row:not([hidden])").count();
 const onRows = () =>
   page.locator(".enchant-row.is-on .enchant-name").evaluateAll((els) => els.map((el) => el.textContent.trim()));
+
+// Potion flowchart helpers.
+const countOf = (selector) => page.locator(selector).count();
+const potionClasses = () =>
+  page.evaluate(() => ({
+    match: document.querySelectorAll(".potion-node.is-match").length,
+    route: document.querySelectorAll(".potion-node.is-route").length,
+    dim: document.querySelectorAll(".potion-node.is-dim").length,
+    routeEdges: document.querySelectorAll("#chartEdges g.edge-group.is-route").length,
+    pathEdges: document.querySelectorAll("#chartEdges g.edge-group.is-path").length,
+    count: document.getElementById("potionCount").textContent,
+  }));
+const scrollPos = () =>
+  page.evaluate(() => {
+    const sc = document.getElementById("potionScroll");
+    return { top: Math.round(sc.scrollTop), left: Math.round(sc.scrollLeft) };
+  });
 
 async function chooseItem(query) {
   const input = page.locator("#enchantItemHost .cb-input");
@@ -90,9 +106,12 @@ const scope = await page.evaluate(() => {
   const names = Object.values(e.enchantments).map((entry) => entry.name);
   return {
     items: ids.length,
-    copper: ids.filter((id) => id.startsWith("copper_")).length,
+    ids,
+    armor: ids.filter((id) => /^netherite_(helmet|chestplate|leggings|boots)$/.test(id)).length,
+    tools: ids.filter((id) => /^netherite_(sword|spear|axe|pickaxe|shovel|hoe)$/.test(id)).length,
+    otherTiered: ids.filter((id) => /^(copper|diamond|golden|iron|chainmail|leather|stone|wooden)_/.test(id)),
     hasMace: ids.includes("mace"),
-    hasSpear: ids.includes("diamond_spear"),
+    hasTurtle: ids.some((id) => id.includes("turtle")),
     wolf: ids.some((id) => /wolf/.test(id)),
     sweeping: names.some((name) => /sweeping/i.test(name)),
     lunge: names.includes("Lunge"),
@@ -101,7 +120,11 @@ const scope = await page.evaluate(() => {
     breach: names.includes("Breach"),
   };
 });
-check("item list covers copper gear, mace and spears", scope.copper === 10 && scope.hasMace && scope.hasSpear, JSON.stringify(scope));
+check(
+  "item list is exactly 25 entries: 4 Netherite armor, 6 Netherite tools and 15 unique gear items",
+  scope.items === 25 && scope.armor === 4 && scope.tools === 6 && scope.otherTiered.length === 0 && scope.hasMace && !scope.hasTurtle && scope.ids.every((id) => id === "mace" || id.startsWith("netherite_") || !/(helmet|chestplate|leggings|boots|sword|spear|axe|pickaxe|shovel|hoe)$/.test(id)),
+  JSON.stringify({ items: scope.items, armor: scope.armor, tools: scope.tools, otherTiered: scope.otherTiered, hasMace: scope.hasMace, hasTurtle: scope.hasTurtle }),
+);
 check("no wolf armor or Sweeping Edge", !scope.wolf && !scope.sweeping);
 check("current Bedrock enchantments present", scope.lunge && scope.windBurst && scope.density && scope.breach);
 
@@ -128,13 +151,13 @@ const replayAudit = await page.evaluate(async () => {
   }
   return { presets, failures: failures.slice(0, 5), failureCount: failures.length, worst };
 });
-check("every item preset replays exactly within the 39-level cap", replayAudit.failureCount === 0 && replayAudit.presets > 150, JSON.stringify(replayAudit));
-check("worst preset is the 66-level boots loadout", replayAudit.worst.total === 66 && /Boots/.test(replayAudit.worst.name), JSON.stringify(replayAudit.worst));
+check("every item preset replays exactly within the 39-level cap", replayAudit.failureCount === 0 && replayAudit.presets >= 42, JSON.stringify(replayAudit));
+check("worst preset is the 66-level Netherite Boots loadout", replayAudit.worst.total === 66 && /Netherite Boots/.test(replayAudit.worst.name), JSON.stringify(replayAudit.worst));
 
 // ── 3. Enchanting planner: boots maxed loadout ───────────────────────────
-check("default item is Diamond Boots", (await page.locator("#enchantItemHost .cb-input").inputValue()) === "Diamond Boots");
+check("default item is Netherite Boots", (await page.locator("#enchantItemHost .cb-input").inputValue()) === "Netherite Boots");
 check("Maxed preset starts pressed", (await page.locator('.preset-btn[aria-pressed="true"]').innerText()).includes("Maxed"));
-check("boots maxed costs 66 levels", (await page.locator("#enchantTotal").innerText()) === "66" && (await num("#enchantTotal")) === 66);
+check("Netherite Boots maxed costs 66 levels", (await page.locator("#enchantTotal").innerText()) === "66" && (await num("#enchantTotal")) === 66);
 check("boots breakdown sums correctly", (await text("#enchantBreakdown")) === "Enchantment value 52 + prior-work penalties 14 · 7 operations", await text("#enchantBreakdown"));
 check("boots plan has 7 operations + final card", (await page.locator("#enchantSteps .step-card").count()) === 7 && (await page.locator("#enchantSteps .step-final").count()) === 1);
 check("boots verdict is Survival-safe", (await text("#enchantVerdict")).includes("Survival-safe order."));
@@ -192,6 +215,7 @@ await page.waitForTimeout(150);
 selected = await onRows();
 check("Frost Walker preset swaps Depth Strider out", selected.includes("Frost Walker") && !selected.includes("Depth Strider") && selected.includes("Protection"), JSON.stringify(selected));
 check("Frost Walker preset is pressed", (await page.locator('.preset-btn[aria-pressed="true"]').innerText()).includes("Frost Walker"));
+check("Frost Walker preset on Netherite Boots costs 64", (await num("#enchantTotal")) === 64, String(await num("#enchantTotal")));
 await page.locator(".preset-btn", { hasText: "Maxed" }).click();
 await page.waitForTimeout(150);
 selected = await onRows();
@@ -205,9 +229,9 @@ check("empty state explains what to do", (await text("#enchantSteps")).includes(
 check("Clear all disables itself when empty", await page.locator("#enchantClear").isDisabled());
 
 // ── 4. Item picker + presets for other gear ──────────────────────────────
-await chooseItem("diamond sw");
-check("typing picks Diamond Sword", (await page.locator("#enchantItemHost .cb-input").inputValue()) === "Diamond Sword");
-check("sword maxed costs 38", (await num("#enchantTotal")) === 38, String(await num("#enchantTotal")));
+await chooseItem("netherite sw");
+check("typing picks Netherite Sword", (await page.locator("#enchantItemHost .cb-input").inputValue()) === "Netherite Sword", await page.locator("#enchantItemHost .cb-input").inputValue());
+check("Netherite Sword maxed costs 38", (await num("#enchantTotal")) === 38, String(await num("#enchantTotal")));
 const swordPresets = await page.locator(".preset-btn").evaluateAll((els) => els.map((el) => el.innerText.trim()));
 check("sword offers Smite and Bane presets", swordPresets.some((p) => p.includes("Smite")) && swordPresets.some((p) => p.includes("Bane of Arthropods")), JSON.stringify(swordPresets));
 await page.locator(".preset-btn", { hasText: "Smite" }).click();
@@ -236,12 +260,18 @@ check("Breach mace plan stays within the cap", maceReplay.max <= 39 && maceRepla
 await chooseItem("trident");
 check("Trident maxed costs 28", (await page.locator("#enchantItemHost .cb-input").inputValue()) === "Trident" && (await num("#enchantTotal")) === 28, String(await num("#enchantTotal")));
 check("Trident has a Riptide preset", (await page.locator(".preset-btn").allInnerTexts()).some((label) => label.includes("Riptide")));
-await chooseItem("diamond spear");
-check("spears are supported with Lunge (46 maxed)", (await page.locator("#enchantItemHost .cb-input").inputValue()) === "Diamond Spear" && (await num("#enchantTotal")) === 46, String(await num("#enchantTotal")));
+await chooseItem("netherite spear");
+check("Netherite Spear is supported with Lunge (46 maxed)", (await page.locator("#enchantItemHost .cb-input").inputValue()) === "Netherite Spear" && (await num("#enchantTotal")) === 46, String(await num("#enchantTotal")));
 check("Lunge is ticked in the spear maxed loadout", (await onRows()).includes("Lunge"));
 
-await chooseItem("copper boots");
-check("copper gear is supported (Copper Boots 66)", (await page.locator("#enchantItemHost .cb-input").inputValue()) === "Copper Boots" && (await num("#enchantTotal")) === 66);
+// Older tiered materials are gone from the picker entirely.
+const pickerCheck = await page.evaluate(async () => {
+  const { ITEMS } = await import("./js/enchant-data.js");
+  const e = window.__atv.enchant;
+  const oldTiers = ["Diamond Boots", "Diamond Sword", "Golden Boots", "Iron Boots", "Leather Boots", "Chainmail Boots", "Copper Boots", "Turtle Shell"];
+  return { matches: oldTiers.filter((name) => ITEMS.some((item) => item.name === name)), total: e.items.length };
+});
+check("picker has no diamond/gold/iron/leather/copper boots or turtle shell", pickerCheck.matches.length === 0 && pickerCheck.total === 25, JSON.stringify(pickerCheck));
 
 await page.screenshot({ path: "tools/shots/tools-01-enchanting.png" });
 
@@ -258,8 +288,10 @@ const potionCounts = await page.evaluate(() => {
   return {
     nodes: data.NODES.length,
     edges: data.EDGES.length,
-    rows: data.ROWS.length,
-    families: window.__atv.potions.data.NODES.filter((n) => n.kind === "effect").length,
+    treeEdges: data.TREE_EDGES.length,
+    altEdges: data.ALT_EDGES.length,
+    leaves: data.LAYOUT.leaves,
+    maxDepth: data.LAYOUT.maxDepth,
     hasDecay: /Decay/.test(names),
     hasLuck: /\bLuck\b/.test(names),
     hasUncraftable: /Uncraftable/.test(names),
@@ -272,7 +304,7 @@ const potionCounts = await page.evaluate(() => {
     arrowFreezing: Boolean(data.NODE_BY_ID.get("p:freezing:extended:arrow")),
   };
 });
-check("184 craftable potions across 24 rows and 197 recipes", potionCounts.nodes === 184 && potionCounts.rows === 24 && potionCounts.edges === 197, JSON.stringify(potionCounts));
+check("184 craftable potions: 183 tree connectors + 14 alternate recipes (197 total)", potionCounts.nodes === 184 && potionCounts.edges === 197 && potionCounts.treeEdges === 183 && potionCounts.altEdges === 14 && potionCounts.leaves === 47, JSON.stringify(potionCounts));
 check("excludes Decay, Luck and Uncraftable potions", !potionCounts.hasDecay && !potionCounts.hasLuck && !potionCounts.hasUncraftable);
 check("includes 1.21+ and 26.60 Deep Freeze potions", potionCounts.hasOozing && potionCounts.hasWeaving && potionCounts.hasInfestation && potionCounts.hasWindCharging && potionCounts.hasFreezing && potionCounts.lingeringFreezing && potionCounts.arrowFreezing);
 const corruptions = await page.evaluate(() => {
@@ -287,19 +319,90 @@ const corruptions = await page.evaluate(() => {
 });
 check("corruption recipes match the wiki (extended Poison → Harming, Strength → Weakness)", Object.values(corruptions).every(Boolean), JSON.stringify(corruptions));
 check("count label reads 184 craftable potions · 197 recipes", (await text("#potionCount")) === "184 craftable potions · 197 recipes", await text("#potionCount"));
-check("all 24 rows and 184 nodes are rendered", (await visibleRows()) === 24 && (await page.locator(".potion-node").count()) === 184);
-check("all 197 connectors are drawn", await page.evaluate(() => {
-  const paths = [...document.querySelectorAll("#chartEdges path")];
-  return paths.length === 197 && paths.every((path) => path.style.display !== "none" && (path.getAttribute("d") ?? "").startsWith("M") && path.getAttribute("d").length > 12);
+check("all 184 potion nodes are rendered", (await countOf(".potion-node")) === 184);
+check("183 tree connectors are drawn and the 14 alternates stay hidden", await page.evaluate(() => {
+  const groups = [...document.querySelectorAll("#chartEdges g.edge-group")];
+  const tree = groups.filter((g) => !g.classList.contains("is-alt"));
+  const alt = groups.filter((g) => g.classList.contains("is-alt"));
+  const treeOk = tree.length === 183 && tree.every((g) => {
+    const path = g.querySelector("path.edge");
+    return g.style.display !== "none" && (path.getAttribute("d") ?? "").startsWith("M") && path.getAttribute("d").length > 12;
+  });
+  const altOk = alt.length === 14 && alt.every((g) => g.style.display === "none");
+  return treeOk && altOk;
 }));
-check("chart header labels the seven columns", JSON.stringify(await page.locator(".chart-col-title").allInnerTexts()) === JSON.stringify(["Water", "Base", "Potion", "Modified", "Splash", "Lingering", "Tipped arrows"]), JSON.stringify(await page.locator(".chart-col-title").allInnerTexts()));
+check("every connector has an ingredient badge placed on it", await page.evaluate(() => {
+  const labels = [...document.querySelectorAll("#chartLabels g.edge-label")];
+  const hidden = labels.filter((g) => g.classList.contains("is-alt") && g.style.display === "none").length;
+  const placed = labels.every((g) => {
+    const rect = g.querySelector("rect");
+    const label = g.querySelector("text");
+    const x = Number(rect.getAttribute("x"));
+    const width = Number(rect.getAttribute("width"));
+    const y = Number(rect.getAttribute("y"));
+    const tx = Number(label.getAttribute("x"));
+    return width > 20 && tx >= x && tx <= x + width && y > 0 && label.textContent.length > 2;
+  });
+  return labels.length === 197 && hidden === 14 && placed;
+}));
+const legend = await text("#potionLegend");
+check("legend explains the connector colours", legend.includes("Brew") && legend.includes("Redstone / Glowstone") && legend.includes("Fermented Spider Eye") && legend.includes("Gunpowder, Dragon's Breath, Arrows") && legend.includes("alternate recipes"), legend);
+
+const treeShape = await page.evaluate(() => {
+  const layout = window.__atv.potions.data.LAYOUT;
+  const pos = (id) => layout.positions.get(id);
+  const water = pos("b:water:drinkable");
+  const awkward = pos("b:awkward:drinkable");
+  const leaping = pos("p:leaping:normal:drinkable");
+  const diamond = [...document.querySelectorAll(".potion-node")].find((el) => /Diamond|Leather|Copper/.test(el.textContent));
+  const waterEl = document.querySelector('.potion-node[data-node="b:water:drinkable"]');
+  const leapingEl = document.querySelector('.potion-node[data-node="p:leaping:normal:drinkable"]');
+  const wb = waterEl.getBoundingClientRect();
+  const lb = leapingEl.getBoundingClientRect();
+  return {
+    topRow: water.cy === awkward.cy && awkward.cy === leaping.cy && water.x < awkward.x && awkward.x < leaping.x,
+    leapingFirstBranch: Math.abs(wb.top - lb.top) < 1 && lb.left > wb.left,
+    labels: { water: waterEl.querySelector(".node-title").textContent, awkward: document.querySelector('.potion-node[data-node="b:awkward:drinkable"] .node-title').textContent, leaping: leapingEl.querySelector(".node-title").textContent },
+    treeWide: document.getElementById("potionChart").getBoundingClientRect().width > 900,
+    diamond,
+  };
+});
+check("tree starts Water Bottle → Awkward Potion → Leaping on the top row", treeShape.topRow && treeShape.leapingFirstBranch && treeShape.labels.water === "Water Bottle" && treeShape.labels.awkward === "Awkward Potion" && treeShape.labels.leaping === "Leaping", JSON.stringify(treeShape.labels));
 check("default selection is the Water Bottle starting point", (await text(".detail-name")) === "Water Bottle" && (await text("#potionDetail")).includes("Start here"));
-check("initial chart shows the full web without a dimmed selection", (await page.locator("#potionChart.has-selection").count()) === 0 && (await page.locator("#chartEdges path.is-path").count()) === 0);
+const initial = await potionClasses();
+check("initial chart shows the full tree bright and undimmed", initial.match === 0 && initial.route === 0 && initial.dim === 0 && initial.pathEdges === 0 && (await page.locator("#potionChart.has-selection").count()) === 0, JSON.stringify(initial));
 check("Water Bottle detail links to its five first brews", (await page.locator("#potionDetail .next-chip").count()) === 5);
-await page.locator('.potion-node[data-node="p:swiftness:normal:drinkable"]').click();
 await page.waitForTimeout(250);
-check("selecting Swiftness draws its two-step brewing path", (await text(".detail-name")) === "Potion of Swiftness" && (await page.locator(".brew-step").count()) === 2 && (await page.locator("#chartEdges path.is-path").count()) === 2 && (await text("#potionDetail")).toLowerCase().includes("brewing path") && (await text("#potionDetail")).includes("Nether Wart") && (await text("#potionDetail")).includes("Glass Bottle + water"));
-check("non-recipe edges dim when a potion is selected", (await page.locator("#potionChart.has-selection").count()) === 1 && (await page.locator("#chartEdges path:not(.is-path)").first().evaluate((el) => Number(getComputedStyle(el).opacity))) < 0.25);
+await page.screenshot({ path: "tools/shots/tools-06-potions-tree.png" });
+
+// Selecting Swiftness draws its two-step brewing path.
+await page.locator('.potion-node[data-node="p:swiftness:normal:drinkable"]').click();
+await page.waitForTimeout(300);
+check("selecting Swiftness draws its two-step brewing path", (await text(".detail-name")) === "Potion of Swiftness" && (await page.locator(".brew-step").count()) === 2 && (await countOf("#chartEdges g.edge-group.is-path")) === 2 && (await text("#potionDetail")).toLowerCase().includes("brewing path") && (await text("#potionDetail")).includes("Nether Wart") && (await text("#potionDetail")).includes("Glass Bottle + water"));
+check("non-recipe edges dim when a potion is selected", await page.evaluate(() => {
+  const chart = document.getElementById("potionChart");
+  const edge = document.querySelector("#chartEdges g.edge-group:not(.is-path):not(.is-route):not(.is-hover):not(.is-visible)");
+  const op = edge ? Number(getComputedStyle(edge).opacity) : 1;
+  const pathEdge = document.querySelector("#chartEdges g.edge-group.is-path");
+  return chart.classList.contains("has-selection") && op < 0.25 && Number(getComputedStyle(pathEdge).opacity) > 0.8;
+}));
+
+// Hovering a node reveals alternate recipes as dashed connectors.
+await page.locator('.potion-node[data-node="p:strength:normal:drinkable"]').hover();
+await page.waitForTimeout(250);
+const altHover = await page.evaluate(() => {
+  const visible = [...document.querySelectorAll("#chartEdges g.edge-group.is-alt")].filter((g) => g.style.display !== "none");
+  const labels = [...document.querySelectorAll("#chartLabels g.edge-label.is-alt")].filter((g) => g.style.display !== "none");
+  return {
+    visible: visible.length,
+    toWeakness: visible.some((g) => g.dataset.to === "p:weakness:normal:drinkable"),
+    dashed: visible.every((g) => g.querySelector("path").classList.contains("edge-corrupt")),
+    labels: labels.length,
+  };
+});
+check("hovering Strength reveals its alternate corrupt-to-Weakness recipe", altHover.visible === 1 && altHover.toWeakness && altHover.dashed && altHover.labels === 1, JSON.stringify(altHover));
+await page.mouse.move(10, 10);
+await page.waitForTimeout(150);
 
 // Spot-check durations (Bedrock values) in the data.
 const durations = await page.evaluate(() => {
@@ -336,98 +439,181 @@ check(
   JSON.stringify(durations),
 );
 
-// ── 6. Search, selection and edge highlighting ───────────────────────────
+// ── 6. Search, route highlighting and selection ──────────────────────────
 await page.locator("#potionSearch").fill("invis");
 await page.waitForTimeout(250);
-check("search narrows to Invisibility rows", (await visibleRows()) === 1 && (await page.locator(".potion-node.is-match").count()) === 8 && (await text("#potionCount")) === "8 of 184 potions match", await text("#potionCount"));
-check("non-matching nodes dim, matching stay bright", (await page.locator(".potion-node.is-dim").count()) === 176 && (await page.locator(".potion-node:not(.is-dim)").count()) === 8);
+let cls = await potionClasses();
+check("search narrows to the 8 Invisibility potions", cls.count === "8 of 184 potions match" && cls.match === 8, JSON.stringify(cls));
+check("search dims unrelated nodes but keeps the route ancestors lit", cls.dim === 172 && cls.route === 4 && cls.routeEdges === 11, JSON.stringify(cls));
 check("clear search button appears", await page.locator("#potionSearchClear").isVisible());
+check("search auto-scrolls to the first match's branch", (await scrollPos()).top > 0, JSON.stringify(await scrollPos()));
 
 await page.locator('.potion-node[data-node="p:invisibility:extended:lingering"]').click();
 await page.waitForTimeout(300);
 check("clicking a node updates the detail panel", (await text(".detail-name")) === "Lingering Potion of Invisibility (Extended)", await text(".detail-name"));
 check("detail shows 1/4 duration of 8:00 extended invisibility (2:00)", (await text("#potionDetail .meta-pill:nth-child(2)")).includes("2:00"), await text("#potionDetail .meta-pill:nth-child(2)"));
 check("brewing path lists all 6 steps", (await page.locator(".brew-step").count()) === 6);
-check("six path edges are highlighted", (await page.locator("#chartEdges path.is-path").count()) === 6);
-check("selected node is marked pressed", (await page.locator('.potion-node[data-node="p:invisibility:extended:lingering"]').getAttribute("aria-pressed")) === "true" && (await page.locator('.potion-node[aria-pressed="true"]').count()) === 1);
+check("six path edges are highlighted", (await countOf("#chartEdges g.edge-group.is-path")) === 6 && (await countOf("#chartLabels g.edge-label.is-path")) === 6);
+check("selected node is marked pressed", (await page.locator('.potion-node[data-node="p:invisibility:extended:lingering"]').getAttribute("aria-pressed")) === "true" && (await countOf('.potion-node[aria-pressed="true"]')) === 1);
+cls = await potionClasses();
+check("search highlight survives selecting a match", cls.match === 8 && cls.route === 4 && cls.dim === 172 && cls.routeEdges === 11, JSON.stringify(cls));
 const lingeringNotes = await text("#potionDetail");
 check("lingering notes explain duration and direct brewing", lingeringNotes.includes("Lingering potions last 1/4 as long as the drinkable potion") && lingeringNotes.includes("brewed directly from a splash potion"));
 const nextChip = await text("#potionDetail .next-chip");
 check("'Brew it into' jumps to the tipped arrow", nextChip.includes("Arrow") && nextChip.includes("Arrow of Invisibility (Extended)"), nextChip);
 await page.locator("#potionDetail .next-chip").click();
-await page.waitForTimeout(250);
+await page.waitForTimeout(350);
 check("next-chip selects the tipped arrow", (await text(".detail-name")) === "Arrow of Invisibility (Extended)" && (await text("#potionDetail .meta-pill:nth-child(2)")).includes("1:00"), await text(".detail-name"));
 check("arrow detail explains 1/8 duration + 8 arrows", (await text("#potionDetail")).includes("1/8 the drinkable duration") && (await text("#potionDetail")).includes("8 tipped arrows"));
+check("arrow path highlights seven edges", (await countOf("#chartEdges g.edge-group.is-path")) === 7);
 await page.screenshot({ path: "tools/shots/tools-02-potions-search.png" });
 
-// Multi-word search is order-independent.
+// The user's scenario: "potion of leaping" lights up the Water → Awkward →
+// Rabbit's Foot → Leaping path plus every brewable upgrade of Leaping.
+await page.locator("#potionSearch").fill("potion of leaping");
+await page.waitForTimeout(300);
+cls = await potionClasses();
+check("'potion of leaping' matches 9 Leaping potions", cls.count === "9 of 184 potions match" && cls.match === 9, JSON.stringify(cls));
+check("Leaping search lights 3 arrows as upgradable descendants + Water/Awkward ancestors", cls.route === 5 && cls.dim === 170 && cls.routeEdges === 13, JSON.stringify(cls));
+const leaping = await page.evaluate(() => {
+  const litIds = [...document.querySelectorAll(".potion-node.is-match, .potion-node.is-route")].map((el) => el.dataset.node);
+  const selected = [...document.querySelectorAll(".potion-node.is-selected")].map((el) => el.dataset.node);
+  const labelTexts = [...document.querySelectorAll("#chartLabels g.edge-label.is-route")].map((g) => g.querySelector("text").textContent);
+  const dimLabelOpacity = (() => {
+    const dim = [...document.querySelectorAll("#chartLabels g.edge-label:not(.is-route):not(.is-hover):not(.is-visible)")][0];
+    return dim ? Number(getComputedStyle(dim).opacity) : 0;
+  })();
+  const routeLabelOpacity = Number(getComputedStyle(document.querySelector("#chartLabels g.edge-label.is-route")).opacity);
+  const waterTop = document.querySelector('.potion-node[data-node="b:water:drinkable"]').getBoundingClientRect().top;
+  const leapingTop = document.querySelector('.potion-node[data-node="p:leaping:normal:drinkable"]').getBoundingClientRect().top;
+  const inLit = (id) => litIds.includes(id);
+  return {
+    litIds,
+    waterAwkwardLit: litIds.includes("b:water:drinkable") && litIds.includes("b:awkward:drinkable"),
+    leapingLit: ["p:leaping:normal:drinkable", "p:leaping:extended:drinkable", "p:leaping:enhanced:drinkable"].every(inLit),
+    selected,
+    arrowsLit: ["p:leaping:normal:arrow", "p:leaping:extended:arrow", "p:leaping:enhanced:arrow"].every((id) => litIds.includes(id)),
+    slownessDim: document.querySelector('.potion-node[data-node="p:slowness:normal:drinkable"]').classList.contains("is-dim"),
+    labelsNeeded: ["Nether Wart", "Rabbit's Foot", "Redstone", "Glowstone", "Gunpowder", "Dragon's Breath", "Arrow"].every((label) => labelTexts.includes(label)),
+    labelTexts,
+    dimLabelOpacity,
+    routeLabelOpacity,
+    topAligned: Math.abs(waterTop - leapingTop) < 1,
+  };
+});
+check("Water Bottle → Awkward → Leaping route nodes are lit, Slowness stays dim", leaping.waterAwkwardLit && leaping.leapingLit && leaping.slownessDim && leaping.selected.length === 1 && leaping.selected[0] === "p:invisibility:extended:arrow", JSON.stringify({ waterAwkwardLit: leaping.waterAwkwardLit, leapingLit: leaping.leapingLit, slownessDim: leaping.slownessDim, selected: leaping.selected }));
+check("all three Leaping arrows (and their splash/lingering steps) are lit as upgrades", leaping.arrowsLit);
+check("the highlighted route keeps its ingredient badges: Nether Wart, Rabbit's Foot, upgrades, deliveries", leaping.labelsNeeded, JSON.stringify(leaping.labelTexts));
+check("unrelated badges fade out while route badges stay bright", leaping.dimLabelOpacity < 0.2 && leaping.routeLabelOpacity > 0.85, `${leaping.dimLabelOpacity} vs ${leaping.routeLabelOpacity}`);
+const leapingScroll = await scrollPos();
+check("Leaping search keeps the Water Bottle and top row in view", leapingScroll.top === 0 && leapingScroll.left === 0 && leaping.topAligned, JSON.stringify(leapingScroll));
+await page.screenshot({ path: "tools/shots/tools-07-potions-leaping.png" });
+
+// Selecting Leaping (Extended) from the highlighted branch.
+await page.locator('.potion-node[data-node="p:leaping:extended:drinkable"]').click();
+await page.waitForTimeout(300);
+cls = await potionClasses();
+check("selecting Leaping (Extended) highlights its 3-step path inside the route", (await text(".detail-name")) === "Potion of Leaping (Extended)" && cls.pathEdges === 3 && cls.match === 9 && cls.routeEdges === 13, JSON.stringify(cls));
+const altSelected = await page.evaluate(() => {
+  const visible = [...document.querySelectorAll("#chartEdges g.edge-group.is-alt")].filter((g) => g.style.display !== "none");
+  return { count: visible.length, toSlowness: visible.some((g) => g.dataset.to === "p:slowness:extended:drinkable") };
+});
+check("selecting Leaping (Extended) also reveals its alternate corrupt-to-Slowness recipe", altSelected.count === 1 && altSelected.toSlowness, JSON.stringify(altSelected));
+await page.screenshot({ path: "tools/shots/tools-08-potions-leaping-selected.png" });
+
+// Other searches.
 await page.locator("#potionSearch").fill("splash healing");
-await page.waitForTimeout(250);
-check("multi-word search matches splash healing + harming", (await text("#potionCount")) === "4 of 184 potions match" && (await visibleRows()) === 2, await text("#potionCount"));
+await page.waitForTimeout(300);
+cls = await potionClasses();
+check("multi-word search 'splash healing' matches the 2 splash Healing potions", cls.count === "2 of 184 potions match" && cls.match === 2, JSON.stringify(cls));
+check("splash Healing lights its lingering + arrow descendants and ancestors", cls.route === 8 && cls.dim === 174 && cls.routeEdges === 9, JSON.stringify(cls));
+
 await page.locator("#potionSearch").fill("dragon breath");
-await page.waitForTimeout(250);
-check("ingredient search 'dragon breath' finds all lingering potions", (await text("#potionCount")) === "47 of 184 potions match", await text("#potionCount"));
+await page.waitForTimeout(300);
+cls = await potionClasses();
+check("ingredient search 'dragon breath' matches all 47 lingering potions", cls.count === "47 of 184 potions match" && cls.match === 47, JSON.stringify(cls));
+check("every arrow descendant of those lingering potions is lit too", cls.route === 137 && cls.dim === 0 && cls.routeEdges === 183, JSON.stringify(cls));
+
 await page.locator("#potionSearch").fill("fermented");
-await page.waitForTimeout(250);
-check("search by ingredient 'fermented' finds corrupted potions", (await page.locator(".potion-node.is-match").count()) === 36, String(await page.locator(".potion-node.is-match").count()));
+await page.waitForTimeout(300);
+cls = await potionClasses();
+check("search by ingredient 'fermented' finds the 36 corrupted potions", cls.match === 36 && cls.count === "36 of 184 potions match" && cls.dim === 140, JSON.stringify(cls));
+
 await page.locator("#potionSearch").fill("decay");
-await page.waitForTimeout(250);
+await page.waitForTimeout(300);
 check("searching Decay finds nothing (not brewable)", (await text("#potionCount")) === "0 of 184 potions match" && (await page.locator("#potionEmpty").isVisible()) && !(await page.locator("#potionChart").isVisible()));
 await page.locator("#potionSearch").press("Escape");
-await page.waitForTimeout(250);
-check("Escape clears search and restores the chart", (await page.locator("#potionSearch").inputValue()) === "" && (await visibleRows()) === 24 && (await page.locator("#chartHead").isVisible()));
+await page.waitForTimeout(300);
+cls = await potionClasses();
+check("Escape clears search and restores the full bright tree", (await page.locator("#potionSearch").inputValue()) === "" && cls.match === 0 && cls.route === 0 && cls.dim === 0 && cls.routeEdges === 0 && (await page.locator("#potionChart").isVisible()) && cls.count === "184 craftable potions · 197 recipes", JSON.stringify(cls));
+const resetScroll = await scrollPos();
+check("clearing search returns the chart to the top-left", resetScroll.top === 0 && resetScroll.left === 0, JSON.stringify(resetScroll));
 
-// Enter selects the first match.
+// Enter selects the first (shallowest) match.
 await page.locator("#potionSearch").fill("cobweb");
 await page.locator("#potionSearch").press("Enter");
-await page.waitForTimeout(300);
-check("Enter selects the first matching potion", (await text(".detail-name")) === "Potion of Weaving", await text(".detail-name"));
+await page.waitForTimeout(350);
+cls = await potionClasses();
+check("Enter selects the shallowest matching potion", (await text(".detail-name")) === "Potion of Weaving", await text(".detail-name"));
 check("Weaving detail shows 3:00 and its recipe", (await page.locator(".brew-step").count()) === 2 && (await text("#potionDetail")).includes("3:00") && (await text("#potionDetail")).includes("Cobweb"));
+check("'cobweb' matches Weaving's four forms with a five-edge route", cls.match === 4 && cls.route === 2 && cls.routeEdges === 5 && cls.pathEdges === 2, JSON.stringify(cls));
 await page.locator("#potionSearchClear").click();
-await page.waitForTimeout(250);
-check("clear button resets search", (await page.locator("#potionSearch").inputValue()) === "" && (await visibleRows()) === 24 && !(await page.locator("#potionSearchClear").isVisible()));
+await page.waitForTimeout(300);
+cls = await potionClasses();
+check("clear button resets search", (await page.locator("#potionSearch").inputValue()) === "" && cls.match === 0 && cls.dim === 0 && cls.count === "184 craftable potions · 197 recipes" && !(await page.locator("#potionSearchClear").isVisible()), JSON.stringify(cls));
 
 // ── 7. Category filters and newer potions ────────────────────────────────
 const filterLabels = await page.locator(".filter-chip").allInnerTexts();
 check("category filters show counts", filterLabels.map((label) => label.replace(/\s+/g, " ").trim()).join(" | ") === "All 184 | Bases 12 | Positive 96 | Negative 64 | Mixed 12", filterLabels.map((l) => l.replace(/\s+/g, " ").trim()).join(" | "));
 
 await page.locator('.filter-chip[data-filter="negative"]').click();
-await page.waitForTimeout(250);
-check("Negative filter shows 64 potions in 9 rows", (await text("#potionCount")) === "64 of 184 potions · Negative" && (await visibleRows()) === 9);
+await page.waitForTimeout(300);
+cls = await potionClasses();
+const negAllLit = await page.evaluate(() => [...document.querySelectorAll('.potion-node[data-cat="negative"]')].every((el) => el.classList.contains("is-match")));
+check("Negative filter highlights all 64 negative potions", cls.count === "64 of 184 potions · Negative" && cls.match === 64 && negAllLit, JSON.stringify(cls));
+check("Negative filter keeps 6 path ancestors lit and dims the other 114", cls.route === 6 && cls.dim === 114 && cls.routeEdges === 69, JSON.stringify(cls));
 await page.locator('.potion-node[data-node="p:freezing:extended:drinkable"]').click();
-await page.waitForTimeout(250);
+await page.waitForTimeout(300);
 const freezing = await text("#potionDetail");
 check("Freezing (Extended) detail is complete", (await text(".detail-name")) === "Potion of Freezing (Extended)" && freezing.toUpperCase().includes("DURATION 1:30") && freezing.includes("Ice Ball") && (await page.locator(".brew-step").count()) === 3, freezing.slice(0, 220));
 check("Freezing detail mentions Deep Freeze / 26.60 / leather armor", freezing.includes("Deep Freeze") && freezing.includes("26.60") && freezing.includes("Leather armor") && freezing.includes("1:30"));
 check("Freezing can be brewed into splash, lingering and arrows", (await page.locator("#potionDetail .next-chip").count()) === 1 && (await text("#potionDetail .next-chip")).includes("Splash Potion of Freezing (Extended)"));
 await page.locator('.potion-node[data-node="p:oozing:normal:drinkable"]').click();
-await page.waitForTimeout(250);
+await page.waitForTimeout(300);
 check("Oozing detail shows its Slime Block recipe", (await text(".detail-name")) === "Potion of Oozing" && (await text("#potionDetail")).includes("Slime Block") && (await page.locator(".brew-step").count()) === 2);
 await page.screenshot({ path: "tools/shots/tools-03-potions-negative.png" });
 
 await page.locator('.filter-chip[data-filter="mixed"]').click();
-await page.waitForTimeout(250);
-check("Mixed filter shows only Turtle Master (12 potions)", (await text("#potionCount")) === "12 of 184 potions · Mixed" && (await visibleRows()) === 1);
-const mixed = await page.locator(".potion-row:not([hidden]) .row-title").innerText();
-check("Mixed row is Turtle Master", mixed === "Turtle Master", mixed);
+await page.waitForTimeout(300);
+cls = await potionClasses();
+const mixedCards = await page.locator('.potion-node[data-family="turtle_master"]').count();
+const mixedMatches = await page.locator('.potion-node[data-family="turtle_master"].is-match').count();
+check("Mixed filter highlights only the 12 Turtle Master potions", cls.count === "12 of 184 potions · Mixed" && cls.match === 12 && mixedCards === 12 && mixedMatches === 12 && cls.route === 2 && cls.dim === 170, JSON.stringify(cls));
 
 await page.locator('.filter-chip[data-filter="base"]').click();
-await page.waitForTimeout(250);
-check("Bases filter shows the four base rows", (await visibleRows()) === 4 && (await text("#potionCount")) === "12 of 184 potions · Bases", await text("#potionCount"));
+await page.waitForTimeout(300);
+cls = await potionClasses();
+const baseMatch = await page.locator('.potion-node[data-cat="base"].is-match').count();
+check("Bases filter highlights the 12 base potions (greenhouse rows gone, tree stays)", cls.count === "12 of 184 potions · Bases" && cls.match === 12 && baseMatch === 12 && cls.route === 0 && cls.dim === 172 && cls.routeEdges === 11, JSON.stringify(cls));
 await page.locator('.potion-node[data-node="b:water:drinkable"]').click();
-await page.waitForTimeout(250);
+await page.waitForTimeout(300);
 check("Water Bottle detail is the starting point", (await text(".detail-name")) === "Water Bottle" && (await text("#potionDetail")).includes("Start here") && (await page.locator(".brew-step").count()) === 0);
 check("Water Bottle brews into five drinks", (await page.locator("#potionDetail .next-chip").count()) === 5, String(await page.locator("#potionDetail .next-chip").count()));
 
 // Search + category combine.
 await page.locator('.filter-chip[data-filter="positive"]').click();
 await page.locator("#potionSearch").fill("swift");
-await page.waitForTimeout(250);
-check("search combines with the Positive filter", (await text("#potionCount")) === "12 of 184 potions match" && (await visibleRows()) === 1, await text("#potionCount"));
+await page.waitForTimeout(300);
+cls = await potionClasses();
+check("search combines with the Positive filter (12 Swiftness potions)", cls.count === "12 of 184 potions match" && cls.match === 12 && cls.route === 2 && cls.dim === 170 && cls.routeEdges === 13, JSON.stringify(cls));
 await page.locator("#potionSearchClear").click();
+await page.waitForTimeout(200);
+cls = await potionClasses();
+check("clearing search keeps the Positive filter active", cls.count === "96 of 184 potions · Positive" && cls.match === 96 && cls.route === 2 && cls.dim === 86 && cls.routeEdges === 97, JSON.stringify(cls));
 await page.locator('.filter-chip[data-filter="all"]').click();
-await page.waitForTimeout(250);
-check("All filter restores every potion", (await visibleRows()) === 24 && (await page.locator(".potion-node.is-dim").count()) === 0);
+await page.waitForTimeout(300);
+cls = await potionClasses();
+check("All filter restores every potion undimmed", cls.match === 0 && cls.route === 0 && cls.dim === 0 && cls.routeEdges === 0 && cls.count === "184 craftable potions · 197 recipes", JSON.stringify(cls));
 
 // ── 8. Returning to the Viewer keeps it working ──────────────────────────
 await page.locator("#tab-viewer").click();
@@ -461,28 +647,41 @@ deep.on("console", (m) => {
   if (m.type() === "error") deepProblems.push(m.text());
 });
 await deep.goto("http://127.0.0.1:4173/?debug=1#potions", { waitUntil: "networkidle" });
-for (let attempt = 0; attempt < 3; attempt += 1) {
+for (let attempt = 0; attempt < 4; attempt += 1) {
   try {
-    await deep.waitForFunction(() => !document.getElementById("loader"), null, { timeout: 20000 });
-    break;
+    await deep.waitForFunction(
+      () => document.querySelectorAll(".potion-node").length === 184 && !document.getElementById("loader"),
+      null,
+      { timeout: 25000 },
+    );
+    await deep.waitForTimeout(400);
+    // A local static server can drop one of the ~60 parallel texture requests;
+    // retry when that produced console noise so we only assert on a clean load.
+    if (!deepProblems.length) break;
   } catch (error) {
-    if (attempt === 2) throw error;
-    await deep.reload({ waitUntil: "networkidle" });
+    if (attempt === 3) throw error;
   }
+  if (attempt === 3) break;
+  deepProblems.length = 0;
+  await deep.reload({ waitUntil: "domcontentloaded" });
 }
 await deep.waitForTimeout(500);
 const deepState = await deep.evaluate(() => {
-  const paths = [...document.querySelectorAll("#chartEdges path")];
+  const tree = [...document.querySelectorAll("#chartEdges g.edge-group:not(.is-alt) path.edge")];
+  const labels = [...document.querySelectorAll("#chartLabels g.edge-label:not(.is-alt) rect")];
+  const positioned = [...document.querySelectorAll(".potion-node")].filter((el) => Number.isFinite(parseFloat(el.style.left)) && parseFloat(el.style.left) >= 8).length;
   return {
     tab: document.body.dataset.tab,
     mastersHidden: document.querySelector(".masters").hidden,
     chartVisible: !document.getElementById("potionChart").hidden,
-    drawn: paths.filter((p) => p.style.display !== "none" && (p.getAttribute("d") ?? "").startsWith("M")).length,
+    drawn: tree.filter((p) => (p.getAttribute("d") ?? "").startsWith("M")).length,
+    labelsSized: labels.filter((r) => Number(r.getAttribute("width")) > 20).length,
+    positioned,
     selected: document.querySelector(".detail-name")?.textContent,
     width: document.getElementById("potionChart").getBoundingClientRect().width,
   };
 });
-check("deep link #potions opens Potions directly", deepState.tab === "potions" && deepState.mastersHidden && deepState.chartVisible && deepState.drawn === 197 && deepState.selected === "Water Bottle" && deepState.width > 800, JSON.stringify(deepState));
+check("deep link #potions opens Potions directly with the tree drawn and measured", deepState.tab === "potions" && deepState.mastersHidden && deepState.chartVisible && deepState.drawn === 183 && deepState.labelsSized === 183 && deepState.positioned === 184 && deepState.selected === "Water Bottle" && deepState.width > 900, JSON.stringify(deepState));
 await deep.screenshot({ path: "tools/shots/tools-05-deeplink.png" });
 check("deep-link page has no errors", deepProblems.length === 0, deepProblems.join(" | "));
 await deep.close();

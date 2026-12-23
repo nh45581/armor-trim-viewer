@@ -59,7 +59,7 @@ Geometry (`js/model.js`) uses vanilla's humanoid armor boxes on the standard 64�
 
 Choose an item, then tick enchantments or start from a preset. Every preset is a maxed loadout; ticking an enchantment that conflicts with a chosen one swaps the conflicting one out, matching how Bedrock applies a book with incompatible enchantments. The cost and the step-by-step anvil order update instantly.
 
-- **Scope:** 86 items — all armor materials (including copper), turtle shell, all six tool types in every tier (including copper and the spear), the mace, bow, crossbow, trident, shears, fishing rod, flint and steel, brush, shield, elytra, compass, recovery compass, carrot/warped fungus on a stick and carved pumpkin.
+- **Scope:** 25 items — the four **Netherite armor** pieces (helmet, chestplate, leggings, boots), the six **Netherite tools** (sword, spear, axe, pickaxe, shovel, hoe), and 15 unique non-tiered items: mace, bow, crossbow, trident, shears, fishing rod, flint and steel, brush, shield, elytra, compass, recovery compass, carrot on a stick, warped fungus on a stick and carved pumpkin. Other material tiers, copper gear, wolf armor, turtle shell and Sweeping Edge are not included.
 - **Enchantments:** the current Bedrock set (42) including Lunge, Density, Breach and Wind Burst, and excluding Java-only enchantments such as Sweeping Edge and wolf armor.
 - **Cost model:** a fresh item plus one maxed enchanted book per desired enchantment. A plan is a binary anvil tree of book-to-book merges followed by book-to-item applications. Each Bedrock operation costs
 
@@ -67,16 +67,16 @@ Choose an item, then tick enchantments or start from a preset. Every preset is a
 
   where prior work for operation-tree height *h* is `2^h − 1` (0, 1, 3, 7, 15, …) and every operation must stay at or below Survival's 39-level limit. The planner minimizes the **sum of all operations' costs** — the total XP levels you spend — and shows the breakdown, the maxed books needed with their individual values, and each operation's slots and arithmetic.
 - **Exact solver:** `js/enchant.js` solves the book-subtree and item-application partitions with two dynamic programs, then `replayPlan()` re-runs the resulting order against the same rules as an independent check. The UI flags any set that cannot be done within 39 levels per operation.
-- **Examples:** Diamond Boots maxed (Protection IV, Feather Falling IV, Depth Strider III, Soul Speed III, Thorns III, Unbreaking III, Mending) costs **66 levels**; Diamond Sword maxed costs **38**; a maxed Trident costs **28**; a maxed Mace costs **31**.
+- **Examples:** Netherite Boots maxed (Protection IV, Feather Falling IV, Depth Strider III, Soul Speed III, Thorns III, Unbreaking III, Mending) is the default and costs **66 levels**; Netherite Sword maxed costs **38**; a maxed Netherite Spear costs **46**; a maxed Trident costs **28**; a maxed Mace costs **31**; Netherite Helmet costs **45**.
 
 ## Potion flowchart (Bedrock Edition)
 
-An interactive, searchable flowchart of every potion brewable in Bedrock Edition, laid out from Water Bottle → base → effect → Redstone/Glowstone modifier → splash → lingering → tipped arrows. Connectors are SVG curves drawn from the live DOM boxes, so they follow the layout as rows are filtered or the window resizes.
+An interactive, searchable left-to-right brewing flowchart: **Water Bottle → Awkward Potion → effect potion** (for example Rabbit's Foot → Leaping), with every upgrade branching off to the right — Redstone (Extended), Glowstone (Enhanced/II), splash, lingering and tipped arrows. 183 parent → child connectors form the main tree (one per potion) with an ingredient badge on every edge (Nether Wart, Rabbit's Foot, Redstone, Glowstone, Gunpowder, Dragon's Breath, Arrow…); the 14 alternate recipes are drawn as dashed connectors, hidden until you hover either end or select the target so the tree stays readable. Nodes are positioned inside a single scrollable canvas; SVG paths and badges are two layers over/under the cards.
 
-- **Coverage:** 184 craftable potions across 24 rows and 197 recipes — four base potions (drinkable, splash, lingering for each) and 20 effect families with only the strength variants that exist. Includes the 1.21+ Oozing, Weaving, Infestation and Wind Charging potions, and the **Potion of Freezing** added with the Deep Freeze drop (Bedrock 26.60) in normal and extended forms plus its splash, lingering and tipped-arrow versions.
+- **Coverage:** 184 craftable potions across 8 columns (depth 7) and 197 recipes — four base potions (drinkable, splash, lingering for each) and 20 effect families with only the strength variants that exist. Includes the 1.21+ Oozing, Weaving, Infestation and Wind Charging potions, and the **Potion of Freezing** added with the Deep Freeze drop (Bedrock 26.60) in normal and extended forms plus its splash, lingering and tipped-arrow versions.
 - **Excluded:** Decay and Luck (not brewable at a stand) and Uncraftable Potions.
-- **Search** narrows the chart live by name, effect, ingredient, delivery or modifier — multiple words can be typed in any order (`splash healing`, `dragon breath`, `cobweb`). Press **Enter** to select the first match, **Escape** to clear.
-- **Category filters** (All / Bases / Positive / Negative / Mixed) combine with search and show live counts.
+- **Search** narrows the chart live by name, effect, ingredient, delivery or modifier — multiple words can be typed in any order (`splash healing`, `dragon breath`, `cobweb`). Every match lights up with its route from the Water Bottle and its upgrade/delivery descendants (e.g. `potion of leaping` highlights Leaping, the three Leaping arrows, and the Water → Awkward ancestors), while unrelated branches dim. The view scrolls to the first match. Press **Enter** to select the shallowest match, **Escape** to clear.
+- **Category filters** (All / Bases / Positive / Negative / Mixed) combine with search and show live counts; the ancestors of highlighted potions stay visible even if they belong to another category.
 - **Details panel:** click any node to see its bottle, effect, Bedrock duration, every step of its brewing path from the Water Bottle, the full ingredient list, alternative recipes (for example, Weakness straight from Water or corrupted from Strength), what it can be brewed into next, and edition notes. The recipe chain is highlighted in the chart while other connectors dim.
 - **Durations** follow Bedrock values (for example, extended Regeneration is 2:00, extended Poison is 2:00, Poison II is 0:22, extended Freezing is 1:30 — the data lives in `js/potion-data.js`). Splash potions last as long as the drinkable potion on Bedrock, lingering potions last 1/4 as long, and tipped arrows apply 1/8 of the drinkable duration.
 - **Bedrock-only recipes** shown in the graph include Weakness from Water, Awkward, Mundane or Thick potions, any Strength potion corrupting to regular Weakness, and direct splash brewing.
@@ -97,8 +97,8 @@ js/dom.js             tiny DOM helper shared by the tool views
 js/enchant-data.js    Bedrock enchantments, items, presets and conflicts
 js/enchant.js         exact anvil-cost optimizer + replay verifier
 js/enchant-ui.js      Enchanting tab UI
-js/potion-data.js     brewing bases, effect families, durations and recipe graph
-js/potion-ui.js       Potions tab: chart, connectors, search, filters, detail panel
+js/potion-data.js     brewing bases, effect families, durations and recipe graph (plus tree edges, layout helpers and search closures)
+js/potion-ui.js       Potions tab: flowchart layout, SVG connectors + ingredient badges, search, filters, detail panel
 vendor/               three.module.js, three.core.js, OrbitControls.js (r188)
 assets/               vanilla textures + manifest.json
 tools/                asset fetcher and browser checks (dev only)

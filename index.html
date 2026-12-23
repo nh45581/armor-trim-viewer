@@ -238,6 +238,13 @@
             <div class="potion-filters" id="potionFilters" role="group" aria-label="Filter potions by type"></div>
             <span class="potion-count" id="potionCount" aria-live="polite"></span>
           </div>
+          <div class="potion-legend" id="potionLegend" aria-label="Flowchart legend">
+            <span class="legend-item"><i class="legend-line kind-brew" aria-hidden="true"></i>Brew (Nether Wart, Rabbit's Foot…)</span>
+            <span class="legend-item"><i class="legend-line kind-modifier" aria-hidden="true"></i>Redstone / Glowstone upgrade</span>
+            <span class="legend-item"><i class="legend-line kind-corrupt" aria-hidden="true"></i>Fermented Spider Eye</span>
+            <span class="legend-item"><i class="legend-line kind-delivery" aria-hidden="true"></i>Gunpowder, Dragon's Breath, Arrows</span>
+            <span class="legend-note">Dashed connectors are alternate recipes — hover a potion to reveal them.</span>
+          </div>
         </div>
 
         <div class="potion-scroll" id="potionScroll" tabindex="-1">
@@ -245,10 +252,9 @@
             <strong>No craftable potions match.</strong>
             <span>Try an effect (speed, healing), a delivery (splash, arrow) or an ingredient (sugar, gunpowder).</span>
           </div>
-          <div class="potion-chart" id="potionChart" aria-label="Potion brewing flowchart">
-            <div class="chart-head" id="chartHead" aria-hidden="true"></div>
-            <div class="potion-rows" id="potionRows"></div>
+          <div class="potion-chart" id="potionChart" role="group" aria-label="Potion brewing flowchart: Water Bottle to base potions to effect potions and tipped arrows">
             <svg class="chart-edges" id="chartEdges" aria-hidden="true"></svg>
+            <svg class="chart-labels" id="chartLabels" aria-hidden="true"></svg>
           </div>
         </div>
       </section>
